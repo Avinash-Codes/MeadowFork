@@ -56,7 +56,10 @@ fun ComparisonChart(
         Text("$title · day $selectedDay", fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Branch.entries.forEach { branch ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Canvas(Modifier.size(20.dp, 10.dp)) {
                         drawLine(
                             branch.lineColor,
@@ -89,7 +92,12 @@ fun ComparisonChart(
             markerDay?.let { day ->
                 if (day <= firstDay + revealIndex) {
                     val markerX = x(day - firstDay)
-                    drawLine(WolvesRemovedLineColor, Offset(markerX, 0f), Offset(markerX, size.height), pathEffect = dots())
+                    drawLine(
+                        WolvesRemovedLineColor,
+                        Offset(markerX, 0f),
+                        Offset(markerX, size.height),
+                        pathEffect = dots(),
+                    )
                 }
             }
             Branch.entries.forEach { branch ->

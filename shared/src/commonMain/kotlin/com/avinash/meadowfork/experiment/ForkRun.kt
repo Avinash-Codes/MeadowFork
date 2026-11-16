@@ -47,25 +47,36 @@ class ForkRun(val seed: Long, val baseline: List<Snapshot>, val comparison: List
     }
 }
 
-fun meadowAt(seed: Long, day: Int): Snapshot {
+const val COMPARISON_DAYS = 70
+
+fun meadowHistory(seed: Long, toDay: Int): List<Snapshot> {
     val engine = MeadowEngine(seed)
-    return engine.run(Snapshot(engine.initialWorld()), day).last()
+    return engine.run(Snapshot(engine.initialWorld()), toDay)
 }
 
-fun forkMeadow(
-    seed: Long = 42,
-    forkDay: Int = 28,
-    endDay: Int = forkDay + 70,
+fun meadowAt(seed: Long, day: Int): Snapshot = meadowHistory(seed, day).last()
+
+fun forkFrom(
+    seed: Long,
+    atFork: Snapshot,
+    days: Int = COMPARISON_DAYS,
     intervention: Intervention = Intervention.RemoveWolves,
 ): ForkRun {
     val engine = MeadowEngine(seed)
-    val atFork = meadowAt(seed, forkDay)
+    val endDay = atFork.world.day + days
     val copy = when (intervention) {
         Intervention.None -> atFork
-        Intervention.RemoveWolves -> Snapshot(
+        Intervention.RemoveWolves -> atFork.copy(
             world = atFork.world.copy(wolves = emptyList()),
             events = atFork.events.copy(wolvesRemoved = atFork.world.wolves.size),
         )
     }
     return ForkRun(seed, engine.run(atFork, endDay), engine.run(copy, endDay))
 }
+
+fun forkMeadow(
+    seed: Long = 42,
+    forkDay: Int = 28,
+    endDay: Int = forkDay + COMPARISON_DAYS,
+    intervention: Intervention = Intervention.RemoveWolves,
+): ForkRun = forkFrom(seed, meadowAt(seed, forkDay), endDay - forkDay, intervention)

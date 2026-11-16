@@ -14,7 +14,12 @@ class MeadowEngine(val seed: Long) {
                 1 + KeyedRandom.draw(seed, 0, DrawPurpose.InitialGrassTimer, listOf(tile), MeadowRules.REGROWTH_DAYS)
             }
         }
-        return WorldState(day = 0, grassTimers = timers, sheep = founders(Species.Sheep), wolves = founders(Species.Wolf))
+        return WorldState(
+            day = 0,
+            grassTimers = timers,
+            sheep = founders(Species.Sheep),
+            wolves = founders(Species.Wolf),
+        )
     }
 
     fun advance(world: WorldState): Snapshot {
@@ -23,15 +28,21 @@ class MeadowEngine(val seed: Long) {
         val arrivals = (world.sheep + world.wolves).map { move(it, day) }.groupBy { it.tile }
 
         val fed = mutableListOf<Animal>()
+        val grazed = mutableSetOf<AnimalId>()
+        val deaths = mutableMapOf<AnimalId, Death>()
         var sheepEaten = 0
         for (tile in arrivals.keys.sorted()) {
             val (sheep, wolves) = arrivals.getValue(tile).partition { it.species == Species.Sheep }
             val catches = minOf(sheep.size, wolves.size)
             sheepEaten += catches
+            for (index in 0 until catches) {
+                deaths[sheep[index].id] = Death(tile, DeathCause.Eaten, wolves[index].id)
+            }
             wolves.forEachIndexed { index, wolf -> fed += if (index < catches) wolf.fed() else wolf }
             sheep.drop(catches).forEachIndexed { index, sheepOnTile ->
                 if (index == 0 && timers[tile] == 0) {
                     timers[tile] = MeadowRules.REGROWTH_DAYS
+                    grazed += sheepOnTile.id
                     fed += sheepOnTile.fed()
                 } else {
                     fed += sheepOnTile
@@ -40,7 +51,9 @@ class MeadowEngine(val seed: Long) {
         }
 
         val (starved, survivors) = fed.partition { it.energy <= 0 }
+        starved.forEach { deaths[it.id] = Death(it.tile, DeathCause.Starved) }
         val nextGeneration = survivors.flatMap { breed(it, day) }
+        val born = nextGeneration.filter { it.id.path.size > 2 && it.id.path.last() == day }.map { it.id }.toSet()
         val sheep = nextGeneration.filter { it.species == Species.Sheep }.sortedBy { it.id }
         val wolves = nextGeneration.filter { it.species == Species.Wolf }.sortedBy { it.id }
 
@@ -51,7 +64,7 @@ class MeadowEngine(val seed: Long) {
             sheepStarved = starved.count { it.species == Species.Sheep },
             wolvesStarved = starved.count { it.species == Species.Wolf },
         )
-        return Snapshot(WorldState(day, timers.toList(), sheep, wolves), events)
+        return Snapshot(WorldState(day, timers.toList(), sheep, wolves), events, DayActivity(grazed, deaths, born))
     }
 
     fun run(from: Snapshot, toDay: Int): List<Snapshot> =
