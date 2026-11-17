@@ -1,8 +1,11 @@
 package com.avinash.meadowfork.scene
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 data class Vec3(val x: Float, val y: Float, val z: Float) {
@@ -152,6 +155,60 @@ class MeshBuilder {
             for (ring in 0 until rings - 1) {
                 quad(grid[ring][side], grid[ring + 1][side], grid[ring + 1][next], grid[ring][next], color, center)
             }
+        }
+    }
+
+    fun limb(from: Vec3, to: Vec3, fromRadius: Float, toRadius: Float, color: Int, sides: Int = 5) {
+        val axis = normalize(to - from)
+        val helper = if (abs(axis.y) < 0.9f) Vec3(0f, 1f, 0f) else Vec3(1f, 0f, 0f)
+        val u = normalize(axis cross helper)
+        val v = axis cross u
+        val inside = (from + to) * 0.5f
+        fun ring(center: Vec3, radius: Float, index: Int): Vec3 {
+            val angle = 2f * PI.toFloat() * index / sides
+            return center + u * (cos(angle) * radius) + v * (sin(angle) * radius)
+        }
+        for (index in 0 until sides) {
+            val a0 = ring(from, fromRadius, index)
+            val a1 = ring(from, fromRadius, index + 1)
+            val b0 = ring(to, toRadius, index)
+            val b1 = ring(to, toRadius, index + 1)
+            quad(a0, a1, b1, b0, color, inside)
+            triangle(to, b0, b1, color, inside)
+            triangle(from, a1, a0, color, inside)
+        }
+    }
+
+    fun barrel(
+        center: Vec3,
+        radiusX: Float,
+        radiusY: Float,
+        halfLength: Float,
+        bands: Int,
+        sides: Int = 6,
+        colorOf: (Int) -> Int,
+    ) {
+        fun point(band: Int, side: Int): Vec3 {
+            val along = 2f * band / bands - 1f
+            val swell = sqrt(max(0.08f, 1f - along * along * 0.7f))
+            val angle = 2f * PI.toFloat() * side / sides
+            return center + Vec3(cos(angle) * radiusX * swell, sin(angle) * radiusY * swell, along * halfLength)
+        }
+        val front = center + Vec3(0f, 0f, halfLength)
+        val back = center - Vec3(0f, 0f, halfLength)
+        for (side in 0 until sides) {
+            for (band in 0 until bands) {
+                quad(
+                    point(band, side),
+                    point(band, side + 1),
+                    point(band + 1, side + 1),
+                    point(band + 1, side),
+                    colorOf(band),
+                    center,
+                )
+            }
+            triangle(back, point(0, side + 1), point(0, side), colorOf(0), center)
+            triangle(front, point(bands, side), point(bands, side + 1), colorOf(bands - 1), center)
         }
     }
 

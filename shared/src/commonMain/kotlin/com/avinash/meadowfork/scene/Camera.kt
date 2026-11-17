@@ -6,11 +6,15 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
-class OrbitCamera {
+class OrbitCamera(
+    private val homeDistance: Float = DEFAULT_DISTANCE,
+    private val homeTarget: Vec3 = DEFAULT_TARGET,
+    private val homePitch: Float = DEFAULT_PITCH,
+) {
     var yaw = DEFAULT_YAW
-    var pitch = DEFAULT_PITCH
-    var distance = DEFAULT_DISTANCE
-    var target = DEFAULT_TARGET
+    var pitch = homePitch
+    var distance = homeDistance
+    var target = homeTarget
     private var goal: Vec3? = null
     private var goalDistance: Float? = null
 
@@ -36,9 +40,9 @@ class OrbitCamera {
 
     fun reset() {
         yaw = DEFAULT_YAW
-        pitch = DEFAULT_PITCH
-        goalDistance = DEFAULT_DISTANCE
-        goal = DEFAULT_TARGET
+        pitch = homePitch
+        goalDistance = homeDistance
+        goal = homeTarget
     }
 
     fun update(seconds: Float) {
@@ -73,7 +77,7 @@ class OrbitCamera {
         const val MIN_PITCH = 0.32f
         const val MAX_PITCH = 1.35f
         const val MIN_DISTANCE = 9f
-        const val MAX_DISTANCE = 44f
+        const val MAX_DISTANCE = 60f
         const val FIELD_OF_VIEW = (40.0 * PI / 180.0).toFloat()
         private const val FOCUS_SPEED = 4f
     }

@@ -26,14 +26,14 @@ private val PanelShape = RoundedCornerShape(18.dp)
 private val CompactPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
 
 @Composable
-fun HeaderBar(lesson: LessonState, onResetView: () -> Unit, onRules: () -> Unit) {
+fun HeaderBar(lesson: LessonState, onBack: () -> Unit, onResetView: () -> Unit, onRules: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        RoundButton(GlyphKind.Back, "Back", onBack, Modifier.padding(end = 8.dp), size = 44.dp)
         Surface(shape = PanelShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                Text("MeadowFork", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                val place = if (lesson.run == null) "One meadow" else lesson.branch.label
+                Text("Day ${lesson.day}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "Day ${lesson.day} · $place",
+                    if (lesson.run == null) "One meadow" else lesson.branch.label,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

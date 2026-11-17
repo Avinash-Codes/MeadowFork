@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 private const val SELECTED_DISTANCE = 10f
 
 @Composable
-fun LessonScreen() {
+fun LessonScreen(onBack: () -> Unit) {
     val reducedMotion = prefersReducedMotion()
     val lesson = remember { LessonState(reducedMotion = reducedMotion) }
     val camera = remember { OrbitCamera() }
@@ -67,7 +67,7 @@ fun LessonScreen() {
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            HeaderBar(lesson, onResetView = camera::reset, onRules = { showRules = true })
+            HeaderBar(lesson, onBack = onBack, onResetView = camera::reset, onRules = { showRules = true })
             PopulationCards(lesson)
         }
         lesson.selectedAnimal?.let { id ->

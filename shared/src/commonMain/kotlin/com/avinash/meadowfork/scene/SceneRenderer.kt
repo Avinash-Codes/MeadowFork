@@ -97,18 +97,16 @@ object Lighting {
         return if (length == 0f) base else shade(base, nx / length, ny / length, nz / length)
     }
 
-    fun fog(color: Int, depth: Float): Int {
-        val amount = ((depth - FOG_NEAR) / (FOG_FAR - FOG_NEAR)).coerceIn(0f, MAX_FOG)
+    fun fog(color: Int, depth: Float, fogColor: Int, start: Float, end: Float): Int {
+        val amount = ((depth - start) / (end - start)).coerceIn(0f, MAX_FOG)
         if (amount <= 0f) return color
         fun mix(shift: Int) =
-            (((color shr shift) and 255) * (1f - amount) + ((skyHorizon shr shift) and 255) * amount).toInt()
+            (((color shr shift) and 255) * (1f - amount) + ((fogColor shr shift) and 255) * amount).toInt()
         return (color and (0xFF shl 24)) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
     }
 
     private fun channel(value: Int, light: Float) = ((value and 255) * light).toInt().coerceIn(0, 255)
 
-    private const val FOG_NEAR = 22f
-    private const val FOG_FAR = 60f
     private const val MAX_FOG = 0.55f
 }
 
@@ -185,9 +183,15 @@ class SceneRenderer {
     val objects = TriangleLayer()
     private lateinit var frame: CameraFrame
     private val world = FloatArray(9)
+    private var fogColor = Lighting.skyHorizon
+    private var fogNear = 22f
+    private var fogFar = 60f
 
-    fun begin(cameraFrame: CameraFrame) {
+    fun begin(cameraFrame: CameraFrame, fog: Int = Lighting.skyHorizon, fogStart: Float = 22f, fogEnd: Float = 60f) {
         frame = cameraFrame
+        fogColor = fog
+        fogNear = fogStart
+        fogFar = fogEnd
         ground.clear()
         shadows.clear()
         objects.clear()
@@ -243,7 +247,16 @@ class SceneRenderer {
         val y2 = frame.screenY(p[o + 6], p[o + 7], p[o + 8], d2)
         if (cull && (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0) >= 0f) return
         val depth = (d0 + d1 + d2) / 3f
-        layer.add(x0, y0, x1, y1, x2, y2, depth, if (fog) Lighting.fog(color, depth) else color)
+        layer.add(
+            x0,
+            y0,
+            x1,
+            y1,
+            x2,
+            y2,
+            depth,
+            if (fog) Lighting.fog(color, depth, fogColor, fogNear, fogFar) else color,
+        )
     }
 
     private companion object {

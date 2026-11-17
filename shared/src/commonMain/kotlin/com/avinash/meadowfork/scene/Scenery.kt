@@ -63,22 +63,23 @@ object SceneryFactory {
         placeTrees(props, random)
         placeDetails(props, random)
         buildFence(props)
-        val clouds = (0 until 3).map { index ->
-            MeshBuilder().apply {
-                val cloudRandom = Random(index + 40)
-                repeat(4) { puff ->
-                    blob(
-                        Vec3(puff * 0.9f - 1.3f, cloudRandom.nextFloat() * 0.3f, cloudRandom.nextFloat() * 0.6f - 0.3f),
-                        Vec3(0.8f, 0.45f, 0.6f) * (0.8f + cloudRandom.nextFloat() * 0.5f),
-                        Palette.cloud,
-                        cloudRandom,
-                        rings = 2,
-                        sides = 6,
-                    )
-                }
-            }.build()
-        }
-        return Scenery(bakeStatic(ground.build()), bakeStatic(props.build()), clouds)
+        return Scenery(bakeStatic(ground.build()), bakeStatic(props.build()), buildClouds())
+    }
+
+    fun buildClouds(): List<Mesh> = (0 until 3).map { index ->
+        MeshBuilder().apply {
+            val cloudRandom = Random(index + 40)
+            repeat(4) { puff ->
+                blob(
+                    Vec3(puff * 0.9f - 1.3f, cloudRandom.nextFloat() * 0.3f, cloudRandom.nextFloat() * 0.6f - 0.3f),
+                    Vec3(0.8f, 0.45f, 0.6f) * (0.8f + cloudRandom.nextFloat() * 0.5f),
+                    Palette.cloud,
+                    cloudRandom,
+                    rings = 2,
+                    sides = 6,
+                )
+            }
+        }.build()
     }
 
     fun buildMeadow(grassTimers: List<Int>): Pair<StaticGeometry, StaticGeometry> {
@@ -202,7 +203,7 @@ object SceneryFactory {
         }
     }
 
-    private fun pine(builder: MeshBuilder, base: Vec3, size: Float) {
+    internal fun pine(builder: MeshBuilder, base: Vec3, size: Float) {
         builder.frustum(base, 0.12f * size, 0.09f * size, 0.5f * size, 5, Palette.trunk)
         listOf(0.4f, 0.95f, 1.45f).forEachIndexed { layer, lift ->
             val radius = (0.75f - layer * 0.18f) * size
@@ -211,7 +212,7 @@ object SceneryFactory {
         }
     }
 
-    private fun oak(builder: MeshBuilder, base: Vec3, size: Float, random: Random, foliage: Int) {
+    internal fun oak(builder: MeshBuilder, base: Vec3, size: Float, random: Random, foliage: Int) {
         builder.frustum(base, 0.14f * size, 0.1f * size, 0.9f * size, 5, Palette.trunk)
         builder.blob(base + Vec3(0f, 1.35f * size, 0f), Vec3(0.75f, 0.65f, 0.75f) * size, foliage, random)
         builder.blob(

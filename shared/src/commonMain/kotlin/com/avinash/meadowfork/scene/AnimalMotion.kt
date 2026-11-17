@@ -4,39 +4,12 @@ import com.avinash.meadowfork.simulation.Animal
 import com.avinash.meadowfork.simulation.AnimalId
 import com.avinash.meadowfork.simulation.DeathCause
 import com.avinash.meadowfork.simulation.Snapshot
-import com.avinash.meadowfork.simulation.Species
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-enum class Behavior(val label: String) {
-    Resting("Resting"),
-    Wandering("Wandering to a nearby patch"),
-    Grazing("Grazing on ready grass"),
-    Hunting("Chasing and catching a sheep"),
-    Caught("Caught by a wolf"),
-    Starving("Ran out of energy"),
-    Newborn("Just born"),
-}
-
-class AnimalPose(
-    val id: AnimalId,
-    val species: Species,
-    val energy: Int,
-    val x: Float,
-    val z: Float,
-    val headingX: Float,
-    val headingZ: Float,
-    val gait: Float,
-    val stride: Float,
-    val headDown: Float,
-    val fallen: Float,
-    val scale: Float,
-    val alpha: Float,
-    val behavior: Behavior,
-)
-
 object AnimalMotion {
+    private const val STRIDES_PER_DAY = 6f
 
     fun poses(from: Snapshot, to: Snapshot?, fraction: Float): List<AnimalPose> {
         val t = if (to == null) 0f else fraction.coerceIn(0f, 1f)
@@ -67,33 +40,26 @@ object AnimalMotion {
                 DeathCause.Starved -> 1f - smooth((t - 0.75f) / 0.25f)
                 null -> 1f
             }
-            val behavior = when {
-                death?.cause == DeathCause.Eaten && t > 0.5f -> Behavior.Caught
-                death?.cause == DeathCause.Starved && t > 0.4f -> Behavior.Starving
-                hunting && t > 0.02f -> Behavior.Hunting
-                walking -> Behavior.Wandering
-                grazesNext && t > 0.6f || grazedBefore && t < 0.2f -> Behavior.Grazing
-                else -> Behavior.Resting
-            }
+            val x = lerp(startX, endX, progress)
+            val z = lerp(startZ, endZ, progress)
             poses += AnimalPose(
-                id = animal.id,
-                species = animal.species,
-                energy = if (t > 0.5f && target != null) target.energy else animal.energy,
-                x = lerp(startX, endX, progress),
-                z = lerp(startZ, endZ, progress),
+                key = animal.id,
+                model = AnimalModels.of(animal.species),
+                seed = animal.id.path.last(),
+                x = x,
+                y = MeadowSpace.height(x, z),
+                z = z,
                 headingX = if (moved) endX - startX else 0f,
                 headingZ = if (moved) endZ - startZ else 0f,
                 gait = if (walking) (if (hunting) 2f else 1f) else 0f,
-                stride = progress,
+                stridePhase = progress * PI.toFloat() * STRIDES_PER_DAY,
                 headDown = maxOf(
                     if (grazedBefore) 1f - smooth(t / 0.18f) else 0f,
                     if (grazesNext) smooth((t - 0.66f) / 0.2f) else 0f,
                     if (hunting) bump(t, 0.5f, 0.8f) * 0.7f else 0f,
                 ),
                 fallen = fallen,
-                scale = 1f,
                 alpha = alpha,
-                behavior = behavior,
             )
         }
         if (to != null) {
@@ -101,21 +67,22 @@ object AnimalMotion {
                 val newborn = next[id] ?: continue
                 val appear = smooth((t - 0.3f) / 0.25f)
                 if (appear <= 0f) continue
+                val x = worldX(newborn.tile, id)
+                val z = worldZ(newborn.tile, id)
                 poses += AnimalPose(
-                    id = id,
-                    species = newborn.species,
-                    energy = newborn.energy,
-                    x = worldX(newborn.tile, id),
-                    z = worldZ(newborn.tile, id),
+                    key = id,
+                    model = AnimalModels.of(newborn.species),
+                    seed = id.path.last(),
+                    x = x,
+                    y = MeadowSpace.height(x, z),
+                    z = z,
                     headingX = 0f,
                     headingZ = 0f,
                     gait = 0f,
-                    stride = 0f,
+                    stridePhase = 0f,
                     headDown = 0f,
-                    fallen = 0f,
                     scale = 0.3f + 0.7f * smooth((t - 0.3f) / 0.7f),
                     alpha = appear,
-                    behavior = Behavior.Newborn,
                 )
             }
         }
@@ -125,8 +92,6 @@ object AnimalMotion {
     fun worldX(tile: Int, id: AnimalId): Float = MeadowSpace.tileX(tile) + cos(angleOf(id)) * radiusOf(id)
 
     fun worldZ(tile: Int, id: AnimalId): Float = MeadowSpace.tileZ(tile) + sin(angleOf(id)) * radiusOf(id)
-
-    fun restingYaw(id: AnimalId): Float = angleOf(id) * 3f
 
     private fun hashOf(id: AnimalId) = id.path.fold(17) { acc, part -> acc * 31 + part } and 0x7FFFFFFF
 

@@ -18,7 +18,7 @@ class SceneTest {
             val snapshot = run.snapshot(Branch.Baseline, day)
             val animals = snapshot.world.sheep + snapshot.world.wolves
             val poses = AnimalMotion.poses(snapshot, null, 0.7f)
-            assertEquals(animals.map(Animal::id), poses.map { it.id })
+            assertEquals<List<Any>>(animals.map(Animal::id), poses.map { it.key })
             for ((animal, pose) in animals.zip(poses)) {
                 assertEquals(AnimalMotion.worldX(animal.tile, animal.id), pose.x)
                 assertEquals(AnimalMotion.worldZ(animal.tile, animal.id), pose.z)
@@ -32,7 +32,7 @@ class SceneTest {
     fun transitionEndsOnTomorrowsTilesAndFadesTheDead() {
         val from = run.snapshot(Branch.Baseline, 48)
         val to = run.snapshot(Branch.Baseline, 49)
-        val poses = AnimalMotion.poses(from, to, 1f).associateBy { it.id }
+        val poses = AnimalMotion.poses(from, to, 1f).associateBy { it.key }
         for (animal in to.world.sheep + to.world.wolves) {
             val pose = poses.getValue(animal.id)
             assertEquals(AnimalMotion.worldX(animal.tile, animal.id), pose.x, 1e-4f)
@@ -41,7 +41,7 @@ class SceneTest {
         for (dead in to.activity.deaths.keys) {
             assertEquals(0f, poses.getValue(dead).alpha)
         }
-        val start = AnimalMotion.poses(from, to, 0f).map { it.id }.toSet()
+        val start = AnimalMotion.poses(from, to, 0f).map { it.key }.toSet()
         assertTrue(to.activity.born.none { it in start })
     }
 

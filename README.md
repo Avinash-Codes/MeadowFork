@@ -1,28 +1,48 @@
 # MeadowFork
 
-*One meadow, two futures.*
+*Build a living world. Change one thing. Compare the two futures.*
 
-**If we remove the wolves, will there be more sheep ten weeks later, and what happens to the grass?**
+MeadowFork is a wildlife ecosystem sandbox for Android and iOS, built with Kotlin Multiplatform and Compose
+Multiplatform. You choose a habitat, release its animals and watch a low-poly 3D world run: herds walk to water,
+grazers crop the grass down, lions stalk zebra at dusk, waterholes shrink in the dry season. Every animal is an
+individual with its own energy, water, age and intent, simulated by one deterministic Kotlin engine that is shared by
+both platforms.
 
-MeadowFork is a classroom ecosystem simulator for Android and iOS, built with Kotlin Multiplatform and Compose
-Multiplatform. It opens on a living low-poly 3D meadow where sheep graze and wolves hunt. A student predicts what will
-happen, copies the meadow at day 28, removes the wolves in the copy only, and watches both futures unfold on one
-shared timeline. Every animal, tile and number on screen comes from one deterministic Kotlin engine, so both phones
-show the same result for the same experiment.
+At any moment you can ask **What if?** MeadowFork copies the exact world, applies one change to the copy only
+(remove a species, add animals, start a drought, cut the water or the vegetation) and runs both worlds side by side,
+then explains what differed and why.
 
-## Try it in 60 seconds
+It is a teaching model. It shows how ecological mechanisms interact; it is not validated against field data and it
+does not predict real wildlife populations. [MODEL.md](MODEL.md) documents every assumption.
 
-1. The app opens on the 3D meadow and plays days 20 to 28. Drag to orbit, pinch to zoom and tap any animal to see its
-   species, energy and what it did that day. Pick what you think will happen to the **Sheep** and the **Ready grass**.
-2. Tap **Remove wolves in a copy**, then **Run 10 weeks**. Switch between **With wolves** and **Wolves removed** at any
-   time: the day and the camera stay the same, and the cards at the top show both meadows side by side.
-3. Watch the wolf-free meadow fill with sheep and turn brown, then tap **Results**. The summary shows 44 versus 131
-   sheep alive, 59.5% versus 23% ready grass and 39 versus 250 sheep that starved.
-4. Tap **Sheep that starved: show accounting** to see how each branch adds up, then
-   **Ready grass: show day 49, first below 25%** to jump the meadow to the day the wolf-free copy ran short of grass.
-5. Tap **Repeat across 20 seeds** to check whether the pattern holds in 20 other meadows.
+## Try it in two minutes
 
-Then ask: how can the wolf-free meadow end with more sheep alive and also record more sheep that starved?
+1. On the home screen tap **Create ecosystem**. Pick the **African savanna**, keep the suggested lions, elephants,
+   zebras and gazelles (tap any species to read what the model assumes about it and where each number comes from),
+   and tap **Create world**.
+2. Watch. Drag to orbit, pinch to zoom, and tap any animal to follow it: you see its life stage, energy, water, what
+   it is doing right now and what is troubling it.
+3. Tap **What if**, choose **Remove all lions**, then **+30 days** twice. Switch between **Original** and **Changed**.
+4. Open **Insights**: population curves for both worlds, grass and water, births and deaths by cause, who ate whom,
+   and a plain-language comparison.
+5. Open the **⋯** menu to save the world. It reappears under **My worlds**, even after restarting the app.
+
+Other things to try: **Climate → Drought**, **Animals → +5** of a species that does not belong (it is marked
+*Not native* and the inspector tells you why it struggles), the **Northern forest** preset, and
+**Guided → One meadow, two futures**, the original wolf–sheep–grass lesson with its fixed reference results.
+
+## What is in the app
+
+| Area | What you get |
+| --- | --- |
+| Home | Create ecosystem, presets, guided experiments, saved worlds and an in-app explanation of the model, over a live savanna. |
+| Builder | Three steps: environment (African savanna or temperate forest and grassland), wildlife with counts, then vegetation, water, starting season, seed and name. |
+| Species | Lion, African elephant, plains zebra, Thomson's gazelle, grey wolf, red deer, European rabbit, red fox, and domestic sheep as an experimental species. Nine distinct low-poly models. |
+| World | Play, pause, four speeds, run ahead 10/30/60 days, add or remove animals while it runs, drought and water and fertility controls. |
+| Inspector | Species, sex and life stage, energy, water, current behaviour, current problems, and the species knowledge panel. |
+| What if | Two worlds from one stored state, switchable at any time, with a comparison table and explanations. |
+| Insights | Population trends, grass, browse and water, births, deaths by cause, predation matrix, event feed, extinctions. |
+| Saves | Versioned, stored on the device, restored by deterministic replay. |
 
 ## Android quick start
 
@@ -85,7 +105,7 @@ xcrun simctl launch "iPhone 17e" com.avinash.meadowfork.MeadowFork
 
 ## Tests
 
-The same 23 shared tests run on the Android host runner and on the iPhone Simulator:
+The same 47 shared tests run on the Android host runner and on the iPhone Simulator:
 
 ```bash
 ./gradlew :shared:testAndroidHostTest
@@ -95,22 +115,102 @@ The same 23 shared tests run on the Android host runner and on the iPhone Simula
 ./gradlew :shared:iosSimulatorArm64Test
 ```
 
-They cover:
+The 24 tests for the ecosystem engine cover:
 
-- the published keyed random draws, and that drawing other events first changes nothing;
-- the movement, grazing, regrowth, predation, starvation and birth rules on small hand-built meadows, including the
-  per-animal activity the 3D scene animates;
-- the reference checkpoints below, the day-49 grass crossing, and that each day's recorded activity matches its
-  counters in both branches;
-- that a copy with no intervention stays identical to its baseline every day, and that forking again from a stored
-  snapshot leaves the baseline unchanged;
-- the 20-seed batch, and that its summary does not depend on evaluation order;
-- that the 3D scene places every animal exactly on its simulated tile on whole days, ends each transition on the next
-  day's tiles, fades out the animals that died, and that the camera keeps the meadow centred within its limits.
+- every species definition passing validation, and broken definitions being caught;
+- predator–prey eligibility by body size and diet (lions take zebra and young elephants but not adult elephants;
+  foxes take rabbits but not deer), and hunts being harder against defended or oversized prey;
+- species differing in food and water needs, with elephants using far more of both than gazelles;
+- drought drying the water and stunting the grass, water scarcity causing deaths from thirst, vegetation regrowing
+  with rain and stopping in a temperate winter, and the same founders faring differently in different environments;
+- accounting: start + born − died equals the animals alive, for every species, over several seeds in both
+  environments; energy, water, biomass, water volume and positions staying within physical bounds; and animal
+  IDs staying unique and ordered;
+- determinism: the same seed replays the same history, and one fixed checkpoint hash is asserted on both the JVM
+  and iOS, which is the cross-platform consistency check;
+- what-if isolation: a copy with no change stays identical, an intervention changes only the copy, and branching
+  from an earlier stored state matches a full replay;
+- adding and removing species changing the real simulated state;
+- save and load round trips, and rejection of broken or future-format saves.
 
-Android lint runs with `./gradlew :androidApp:lintDebug`.
+The other 23 tests are the original lesson's: its keyed random draws, rules, reference checkpoints, fork isolation,
+the 20-seed batch, and the 3D placement of every animal on its simulated tile.
 
-## Expected results
+Android lint runs with `./gradlew :androidApp:lintDebug` and reports no errors.
+
+## Architecture
+
+Everything except two app entry points and three small platform adapters lives in the `shared` module. Counting
+non-blank lines of Kotlin and Swift app source, excluding tests and build files, about 98% is shared
+(roughly 8,300 of 8,450 lines).
+
+| Package in `shared/src/commonMain` | What it does |
+| --- | --- |
+| `ecology` | The generalized ecosystem engine. Species are data (`Traits`), environments are data, and one set of rules runs them all: climate, vegetation, water, needs-based behaviour, hunting, breeding, mortality, metrics, what-if forks, replay and the save format. No Compose imports. |
+| `simulation`, `experiment` | The original wolf–sheep–grass engine and its fork experiment, kept unchanged with their reference results. |
+| `scene` | The 3D pipeline: orbit camera, low-poly mesh building, nine procedural animal models, biome scenery, and a generic `SceneContent` interface that both the sandbox and the original lesson draw through. |
+| `ui` | Screens and state holders: home, builder, sandbox, sheets, insights, species knowledge, model explanation, and the original lesson. |
+
+Platform code is 154 lines in total: `MainActivity` on Android, the SwiftUI wrapper on iOS, a reduced-motion check,
+a save store (a file on Android, `NSUserDefaults` on iOS) and one function per platform that hands a finished
+triangle batch to the native Skia canvas.
+
+### Why the engine is deterministic
+
+All simulation state is integer: positions in thousandths of a cell, energy and water in thousandths of a day of
+reserve, biomass in grams, water in millilitres. Every random choice is a keyed draw
+(`roll(seed, hour, purpose, animal, salt)`) built on the SplitMix64 mixing function, so a choice depends only on
+what it is for, never on evaluation order. The only floating-point call is `sqrt`, which is exactly rounded on every
+platform. That is why a what-if copy with no change stays identical to the original, why a save can be stored as
+*settings + list of changes + number of hours* and replayed, and why Android and iOS produce the same world.
+
+Rendering never drives the simulation. The scene reads the world, interpolates each animal between its previous and
+current position for smooth motion, and that is all. Frame rate, camera and screen size cannot change an outcome.
+
+### How the 3D works
+
+The scene is drawn by a small shared Kotlin pipeline on top of Skia, the GPU-backed renderer Compose already uses on
+both platforms. Each frame, Kotlin projects the low-poly triangles through the orbit camera, lights each face with a
+sun, a sky fill and distance fog, culls back faces, sorts by depth and submits one vertex batch per layer (ground,
+shadows, objects). Scenery is lit once per world, and the ground is rebuilt only when vegetation changes enough to
+be visible, so you can see grass being grazed down, drought yellowing the land and snow in a temperate winter.
+
+This was chosen after checking the alternatives. SceneView's Compose Multiplatform module is a single-model viewer
+(alpha on iOS, no per-frame callback there, and its iOS backend is the deprecated SceneViewSwift package), so it
+cannot drive hundreds of independently animated animals. A native Filament plus RealityKit pair would need two
+renderers, a Swift bridge and converted assets. The shared pipeline keeps one code path, identical visuals on both
+platforms and no asset pipeline.
+
+Measured: an Android release build on a headless emulator held 60 frames per second in the savanna world with 0.56%
+janky frames. The world is capped at 400 animals. Debug builds are noticeably slower; use Release to judge
+smoothness.
+
+## The ecosystem model in brief
+
+- **Time.** One step is one hour. A model year is 40 days with four 10-day seasons; pregnancy, growing up and
+  lifespan are compressed by the same factor so that several generations fit in a lesson. Daily food and water
+  needs are not compressed.
+- **Space.** A 24 × 24 grid of grassland, woodland, bare ground and water. Each cell carries grass and browse.
+- **Climate.** Seasonal temperature and rain per environment. Rain wets the soil; plants grow logistically only
+  while the soil is moist and, in the temperate world, warm enough. Waterholes fill from rain and streams and lose
+  water to evaporation and drinking. A drought cuts rain and inflow.
+- **Animals.** Each hour an animal flees a hunting predator, otherwise handles whichever of thirst or hunger would
+  kill it sooner, otherwise rests, follows its mother or herd, or explores. Activity, heat and cold change how fast
+  energy and water drain.
+- **Predation.** A predator can hunt only prey whose current body mass is within its range, so calves can be prey
+  when adults are not. A hunt is a stalk, a charge and a strike whose chance depends on the predator, pack help,
+  prey age and condition, and herd defence. Kills leave carcasses that are shared and scavenged.
+- **Births and deaths.** Breeding needs an adult, well-fed female, a male nearby, the right season and room.
+  Deaths are logged as predation, starvation, thirst, heat or cold stress, or old age.
+
+Species differ only through their trait values. There are no per-species rules in the engine. Full details,
+parameter tables, sources and the list of what is left out are in [MODEL.md](MODEL.md).
+
+## The original lesson
+
+**Guided → One meadow, two futures** is the first version of MeadowFork, kept intact: a 20 × 20 meadow of grass,
+sheep and wolves with one step per day. You predict, fork at day 28, remove the wolves in the copy and compare at
+day 98. Its rules are listed in the lesson's **Rules** dialog.
 
 Seed 42, fork at the end of day 28, compare through day 98. Baseline / wolves removed:
 
@@ -128,68 +228,26 @@ Over days 29–98 the sheep add up as start + born − eaten − starved = alive
 Across seeds 1001–1020, removing the wolves gave more sheep and fewer ready grass tiles in all 20 pairs, with a
 median difference of +81.5 sheep and −122.5 ready grass tiles.
 
-## Architecture
+## Known limits
 
-Everything except two app entry points and three tiny platform adapters lives in the `shared` module. Counting
-non-blank lines of Kotlin and Swift app source, excluding tests and build files, about 96% is shared.
-
-| Package in `shared/src/commonMain` | What it does |
-| --- | --- |
-| `simulation` | The deterministic meadow engine: rules, species, keyed SplitMix64 draws, one-day `advance`, and per-animal activity (who grazed, who was eaten by which wolf, who starved, who was born). |
-| `experiment` | Forking a stored snapshot into two branches, branch totals, the grass evidence day and the 20-seed batch. |
-| `scene` | The 3D meadow: orbit camera, low-poly mesh building, the procedural sheep and wolf models, the diorama scenery, the motion that turns two simulated days into smooth animation, and the renderer. |
-| `ui` | The lesson: state holder, prediction and experiment panel, branch cards, animal inspector, timeline, results sheet, charts and rules. |
-
-Platform code: `MainActivity` on Android, the SwiftUI wrapper that hosts the Compose view on iOS, a reduced-motion
-check per platform, and one function per platform that hands a finished triangle batch to the native Skia canvas.
-
-### How the 3D works
-
-The scene is drawn by a small shared Kotlin pipeline on top of Skia, the GPU-backed renderer Compose already uses on
-both platforms. Each frame, Kotlin projects the low-poly triangles through the orbit camera, lights each face with a
-warm sun, a sky fill and distance fog, culls back faces, sorts by depth and submits one vertex batch per layer
-(ground, shadows, objects). Skia rasterises the triangles on the GPU. Scenery is lit once at start-up and the meadow
-tiles are rebuilt only when the grass changes. Measured CPU cost per frame for about 12,000 triangles was 1.5–2.7 ms
-in an iOS Release build on the simulator and 3–8 ms in an Android release build on an emulator.
-
-This was chosen after checking the alternatives. SceneView's Compose Multiplatform module is a single-model viewer
-(alpha on iOS, no per-frame callback there, and its iOS backend is the deprecated SceneViewSwift package), so it cannot
-drive 100+ independently animated animals. A native Filament plus RealityKit pair would need two renderers, a Swift
-bridge and converted USDZ assets. The shared pipeline keeps one code path, identical visuals on both platforms and
-no asset pipeline.
-
-The simulation stays authoritative. The scene only reads stored snapshots: at whole days every animal stands on its
-simulated tile, and between days it walks, grazes, hunts, falls or grows according to that day's recorded activity.
-Frame rate and camera never touch the simulation, so replays and both branches stay exactly reproducible.
-
-## The model
-
-MeadowFork uses a fictional 20 × 20 meadow with grass, sheep and wolves. One step is one day. The app's **Rules**
-dialog lists every rule, and they are summarised here:
-
-- Animals stay or move one tile each day and use 1 energy. A move off the edge becomes a stay.
-- On a shared tile each wolf catches at most one sheep (+20 energy). Caught sheep are removed before grazing.
-- Each ready grass tile feeds one sheep per day (+7 energy) and then regrows for 16 days.
-- Energy is capped at 40, and an animal at 0 energy starves.
-- Sheep with 12+ energy have a 9% daily chance of a lamb; wolves with 18+ energy have a 4% chance. Parent and young
-  split the parent's energy.
-- Competition on a tile is settled in a fixed order by animal ID.
-
-Each random choice is keyed by seed, day, purpose and animal ID, so the same animal makes the same choice in both
-copies. That is what lets a copy with no change stay identical, and it keeps the comparison fair. The keyed draw
-uses the SplitMix64 mixing function (Steele, Lea and Flood, *Fast Splittable Pseudorandom Number Generators*,
-OOPSLA 2014).
-
-This is a small teaching model. It leaves out seasons, ageing, disease and many real behaviours, so its results
-describe this model and not a real meadow.
+- Small closed worlds are unstable. With predators present, many seeds end in a predator boom and crash within
+  100 to 250 days. That is the expected behaviour of a closed predator–prey system this size, and it is a useful
+  thing to discuss, but it means long runs often lose species.
+- Two environments and nine species. Adding more means adding data, a model and tests, not new rules.
+- A what-if compares one pair of runs from one seed. The original lesson has a 20-seed repeat; the sandbox does not
+  yet.
+- No sound, no tablet-specific layout, no localisation.
+- Saves replay from day 0, so loading a world that is several hundred days old takes a moment.
 
 ## Credits
 
-- All 3D content is original: the sheep, wolves, trees, rocks, bushes, pond, fence and clouds are built in code from
-  simple low-poly shapes in `scene/AnimalModels.kt` and `scene/Scenery.kt`. No third-party models, textures or
-  sounds are used.
-- The wolf–sheep–grass idea follows the long tradition of predator–prey teaching models such as NetLogo's
-  Wolf Sheep Predation.
+- All 3D content is original and built in code from simple low-poly shapes in `scene/AnimalModels.kt`,
+  `scene/Scenery.kt` and `scene/WorldScenery.kt`. No third-party models, textures, fonts, icons or sounds are used;
+  the interface glyphs are drawn in `ui/Glyphs.kt`.
+- Species values come from the sources listed in [MODEL.md](MODEL.md) and shown in the app on each species card.
+- The wolf–sheep–grass lesson follows the tradition of predator–prey teaching models such as NetLogo's
+  Wolf Sheep Predation. The keyed draws use the SplitMix64 mixing function (Steele, Lea and Flood, *Fast Splittable
+  Pseudorandom Number Generators*, OOPSLA 2014).
 - Built with Kotlin Multiplatform, Compose Multiplatform, Material 3 and AndroidX libraries, all under the Apache
   License 2.0. Rendering uses Skia through Compose (BSD 3-Clause).
 
