@@ -1,6 +1,7 @@
 package com.avinash.meadowfork.scene
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -10,15 +11,24 @@ class OrbitCamera(
     private val homeDistance: Float = DEFAULT_DISTANCE,
     private val homeTarget: Vec3 = DEFAULT_TARGET,
     private val homePitch: Float = DEFAULT_PITCH,
+    private val homeYaw: Float = DEFAULT_YAW,
+    private val bounds: Float = Float.MAX_VALUE,
+    val minDistance: Float = MIN_DISTANCE,
+    val maxDistance: Float = MAX_DISTANCE,
 ) {
-    var yaw = DEFAULT_YAW
+    var yaw = homeYaw
     var pitch = homePitch
     var distance = homeDistance
     var target = homeTarget
     private var goal: Vec3? = null
     private var goalDistance: Float? = null
+    private var goalPitch: Float? = null
+    private var goalYaw: Float? = null
+    private var focal = 1000f
 
     fun orbit(deltaYaw: Float, deltaPitch: Float) {
+        goalYaw = null
+        goalPitch = null
         yaw += deltaYaw
         pitch = (pitch + deltaPitch).coerceIn(MIN_PITCH, MAX_PITCH)
     }
@@ -26,21 +36,42 @@ class OrbitCamera(
     fun zoom(factor: Float) {
         if (factor > 0f && factor != 1f) {
             goalDistance = null
-            distance = (distance / factor).coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+            distance = (distance / factor).coerceIn(minDistance, maxDistance)
         }
     }
 
+    fun pan(dx: Float, dy: Float) {
+        goal = null
+        val scale = distance / focal
+        val forward = scale / sin(pitch).coerceAtLeast(0.4f)
+        val rightX = cos(yaw)
+        val rightZ = -sin(yaw)
+        target = clamp(
+            Vec3(
+                target.x - rightX * dx * scale - sin(yaw) * dy * forward,
+                target.y,
+                target.z - rightZ * dx * scale - cos(yaw) * dy * forward,
+            ),
+        )
+    }
+
     fun focusOn(point: Vec3) {
-        goal = point
+        goal = clamp(point)
     }
 
     fun zoomTowards(targetDistance: Float) {
-        goalDistance = targetDistance.coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+        goalDistance = targetDistance.coerceIn(minDistance, maxDistance)
+    }
+
+    fun flyTo(point: Vec3, toDistance: Float, toPitch: Float) {
+        goal = clamp(point)
+        goalDistance = toDistance.coerceIn(minDistance, maxDistance)
+        goalPitch = toPitch.coerceIn(MIN_PITCH, MAX_PITCH)
     }
 
     fun reset() {
-        yaw = DEFAULT_YAW
-        pitch = homePitch
+        goalYaw = homeYaw
+        goalPitch = homePitch
         goalDistance = homeDistance
         goal = homeTarget
     }
@@ -50,7 +81,18 @@ class OrbitCamera(
         goal?.let { target = target + (it - target) * blend }
         goalDistance?.let { wanted ->
             distance += (wanted - distance) * blend
-            if (kotlin.math.abs(wanted - distance) < 0.05f) goalDistance = null
+            if (abs(wanted - distance) < 0.05f) goalDistance = null
+        }
+        goalPitch?.let { wanted ->
+            pitch += (wanted - pitch) * blend
+            if (abs(wanted - pitch) < 0.002f) goalPitch = null
+        }
+        goalYaw?.let { wanted ->
+            var delta = (wanted - yaw) % (2f * PI.toFloat())
+            if (delta > PI) delta -= 2f * PI.toFloat()
+            if (delta < -PI) delta += 2f * PI.toFloat()
+            yaw += delta * blend
+            if (abs(delta) < 0.002f) goalYaw = null
         }
     }
 
@@ -64,9 +106,16 @@ class OrbitCamera(
         val right = normalize(forward cross UP)
         val up = right cross forward
         val visibleHeight = (height - insetTop - insetBottom).coerceAtLeast(height * 0.3f)
-        val focal = minOf(width * 0.8f, visibleHeight) * 0.5f / tan(FIELD_OF_VIEW * 0.5f)
+        focal = minOf(width * 0.8f, visibleHeight) * 0.5f / tan(FIELD_OF_VIEW * 0.5f)
         return CameraFrame(eye, right, up, forward, focal, width * 0.5f, insetTop + visibleHeight * 0.5f)
     }
+
+    private fun clamp(point: Vec3): Vec3 =
+        if (bounds == Float.MAX_VALUE) {
+            point
+        } else {
+            Vec3(point.x.coerceIn(-bounds, bounds), point.y, point.z.coerceIn(-bounds, bounds))
+        }
 
     companion object {
         val UP = Vec3(0f, 1f, 0f)

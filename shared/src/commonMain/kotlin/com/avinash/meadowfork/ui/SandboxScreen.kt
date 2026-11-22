@@ -1,19 +1,27 @@
 package com.avinash.meadowfork.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,11 +47,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.avinash.meadowfork.ecology.AddAnimals
@@ -56,29 +68,48 @@ import com.avinash.meadowfork.ecology.ScaleWater
 import com.avinash.meadowfork.ecology.SetDrought
 import com.avinash.meadowfork.ecology.SpeciesCatalog
 import com.avinash.meadowfork.ecology.Traits
+import com.avinash.meadowfork.ecology.World
 import com.avinash.meadowfork.scene.OrbitCamera
 import com.avinash.meadowfork.scene.Scene3D
 import com.avinash.meadowfork.scene.Vec3
 import com.avinash.meadowfork.scene.WorldSceneContent
 import com.avinash.meadowfork.scene.WorldScenery
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class Sheet { Add, Environment, WhatIf, Insights, Menu }
 
-private const val WORLD_DISTANCE = 31f
-private const val FOLLOW_DISTANCE = 13f
+private enum class CameraView(val label: String) { Overview("Overview"), Explore("Explore") }
+
+private const val WORLD_DISTANCE = 24f
+private const val EXPLORE_DISTANCE = 12f
+private const val FOLLOW_DISTANCE = 8f
+private val COUNTER_ROOM = 52.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SandboxScreen(session: SandboxSession, onExit: () -> Unit, onSave: (SavedWorld) -> Unit, onModel: () -> Unit) {
     val content = remember(session) { WorldSceneContent(session) }
-    val camera = remember(session) { OrbitCamera(homeDistance = WORLD_DISTANCE, homeTarget = Vec3(0f, 0f, 0f)) }
+    val camera = remember(session) {
+        OrbitCamera(
+            homeDistance = WORLD_DISTANCE,
+            homeTarget = Vec3(0f, 0f, 0.5f),
+            homePitch = 0.7f,
+            homeYaw = 0.75f,
+            bounds = 12f,
+            minDistance = 5f,
+            maxDistance = 40f,
+        )
+    }
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var info by remember { mutableStateOf<Traits?>(null) }
     var hintVisible by remember(session) { mutableStateOf(session.hint != null) }
+    var populationOpen by remember { mutableStateOf(false) }
+    var view by remember { mutableStateOf(CameraView.Overview) }
     var topHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
     val sheetState = rememberFullSheetState()
     val pulse = session.pulse
     val world = session.world
@@ -88,16 +119,65 @@ fun SandboxScreen(session: SandboxSession, onExit: () -> Unit, onSave: (SavedWor
         if (animal == null) {
             if (session.selectedId != null) session.select(null)
         } else {
-            val x = WorldScenery.toScene(animal.x, world.map)
-            val z = WorldScenery.toScene(animal.z, world.map)
-            camera.focusOn(Vec3(x, WorldScenery.height(world.map, x, z), z))
+            camera.focusOn(scenePoint(world, animal.x, animal.z))
+        }
+    }
+    LaunchedEffect(hintVisible) {
+        if (hintVisible) {
+            delay(15_000)
+            hintVisible = false
         }
     }
     LaunchedEffect(session.selectedId == null) {
-        if (session.selectedId == null) camera.reset() else camera.zoomTowards(FOLLOW_DISTANCE)
+        if (session.selectedId != null) {
+            hintVisible = false
+            populationOpen = false
+        }
+        when {
+            session.selectedId != null -> camera.flyTo(camera.target, FOLLOW_DISTANCE, 0.42f)
+            view == CameraView.Overview -> camera.reset()
+            else -> camera.flyTo(camera.target, EXPLORE_DISTANCE, 0.55f)
+        }
+    }
+    LaunchedEffect(session.highlightSpecies) {
+        if (session.highlightSpecies != null) {
+            delay(6000)
+            session.locate(null)
+        }
+    }
+    LaunchedEffect(session.sighting?.serial) {
+        if (session.sighting != null) {
+            delay(4500)
+            session.dismissSighting()
+        }
     }
     fun skip(days: Int) {
         scope.launch { session.skipDays(days) }
+    }
+    fun locate(traits: Traits) {
+        val members = world.animals.filter { it.species === traits }
+        if (members.isEmpty()) return
+        populationOpen = false
+        hintVisible = false
+        session.select(null)
+        session.locate(traits.id)
+        view = CameraView.Explore
+        val x = members.sumOf { it.x.toLong() } / members.size
+        val z = members.sumOf { it.z.toLong() } / members.size
+        camera.flyTo(scenePoint(world, x.toInt(), z.toInt()), EXPLORE_DISTANCE + 2f, 0.62f)
+    }
+    fun switchView() {
+        if (session.selectedId != null) {
+            session.select(null)
+            return
+        }
+        view = if (view == CameraView.Overview) CameraView.Explore else CameraView.Overview
+        if (view == CameraView.Overview) {
+            camera.reset()
+        } else {
+            val (x, z) = busiestSpot(world)
+            camera.flyTo(scenePoint(world, x, z), EXPLORE_DISTANCE, 0.55f)
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Tone.Ink)) {
@@ -108,68 +188,74 @@ fun SandboxScreen(session: SandboxSession, onExit: () -> Unit, onSave: (SavedWor
                 SpeciesCatalog.all.filter { world.count(it) > 0 }
                     .joinToString { "${world.count(it)} ${it.plural.lowercase()}" },
             modifier = Modifier.fillMaxSize(),
-            insetTop = topHeight.toFloat(),
+            insetTop = topHeight + with(density) { COUNTER_ROOM.toPx() },
             insetBottom = bottomHeight.toFloat(),
         )
         Column(
             Modifier.fillMaxWidth().onSizeChanged { topHeight = it.height }.statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RoundButton(GlyphKind.Back, "Leave this world", onExit)
-                GlassPanel(Modifier.weight(1f), shape = PillShape) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 7.dp)) {
-                        Text(
-                            "Day ${world.day} · ${session.config.name}",
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            session.statusLine(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.75f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                RoundButton(GlyphKind.More, "World menu", onClick = { sheet = Sheet.Menu })
-            }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (traits in SpeciesCatalog.all.filter { world.everPresent[it.index] }) {
-                    GlassPanel(
-                        Modifier.clip(PillShape).clickable(role = Role.Button) { info = traits },
-                        shape = PillShape,
-                        color = Tone.GlassSoft,
-                    ) {
-                        Box(Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
-                            LegendDot(traits.plural, Tone.of(traits.id), "${world.count(traits)}")
+            TopBar(session, onExit, onMenu = { sheet = Sheet.Menu })
+            if (session.comparing) CompareBar(session, ::skip)
+        }
+        Column(
+            Modifier.padding(top = with(density) { topHeight.toDp() }).padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PopulationPanel(
+                session = session,
+                open = populationOpen,
+                onToggle = { populationOpen = !populationOpen },
+                onLocate = ::locate,
+                onInfo = { info = it },
+            )
+            if (session.alerts) {
+                session.sighting?.let { found ->
+                    SightingToast(found) {
+                        session.dismissSighting()
+                        val alive = found.focusId?.let(world::find)
+                        if (alive != null) {
+                            session.select(alive.id)
+                        } else if (found.x != null && found.z != null) {
+                            view = CameraView.Explore
+                            camera.flyTo(scenePoint(world, found.x, found.z), EXPLORE_DISTANCE - 2f, 0.55f)
                         }
                     }
                 }
             }
-            if (session.comparing) CompareBar(session, ::skip)
             if (hintVisible) {
-                GlassPanel(Modifier.fillMaxWidth().clickable { hintVisible = false }, color = Tone.Moss) {
-                    Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(session.hint.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                        Glyph(GlyphKind.Close, Color.White, size = 14.dp)
+                GlassPanel(
+                    Modifier.widthIn(max = 340.dp).clickable(onClickLabel = "Dismiss") { hintVisible = false },
+                    color = Tone.Moss.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            session.hint.orEmpty(),
+                            Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Glyph(GlyphKind.Close, Color.White.copy(alpha = 0.8f), size = 12.dp)
                     }
                 }
             }
         }
         Column(
             Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomHeight = it.height }
-                .navigationBarsPadding().padding(horizontal = 10.dp, vertical = 8.dp),
+                .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            CameraChip(
+                label = if (session.selectedId != null) "Following" else view.label,
+                modifier = Modifier.align(Alignment.End),
+                onClick = ::switchView,
+            )
             session.selectedId?.let(session::inspect)?.let { inspected ->
                 AnimalCard(inspected, onInfo = { info = inspected.animal.species }, onClose = { session.select(null) })
             }
             if (session.busy) {
-                GlassPanel(Modifier.fillMaxWidth()) {
+                GlassPanel(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Running ahead… ${session.busyProgress}%", style = MaterialTheme.typography.bodySmall)
                         LinearProgressIndicator(
@@ -180,33 +266,7 @@ fun SandboxScreen(session: SandboxSession, onExit: () -> Unit, onSave: (SavedWor
                     }
                 }
             }
-            GlassPanel(Modifier.fillMaxWidth(), shape = CardShape) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RoundButton(
-                        if (session.playing) GlyphKind.Pause else GlyphKind.Play,
-                        if (session.playing) "Pause" else "Play",
-                        onClick = { session.playing = !session.playing },
-                        background = Tone.Sun,
-                        tint = Tone.Ink,
-                        size = 46.dp,
-                    )
-                    Text(
-                        SPEEDS[session.speedIndex].label,
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.clip(PillShape).background(Tone.Line)
-                            .clickable(role = Role.Button, onClickLabel = "Change speed", onClick = session::cycleSpeed)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                    )
-                    DockButton(GlyphKind.Paw, "Animals", { sheet = Sheet.Add })
-                    DockButton(GlyphKind.Sun, "Climate", { sheet = Sheet.Environment }, active = world.drought)
-                    DockButton(GlyphKind.Fork, "What if", { sheet = Sheet.WhatIf }, active = session.comparing)
-                    DockButton(GlyphKind.Chart, "Insights", { sheet = Sheet.Insights })
-                }
-            }
+            ControlBar(session, onSheet = { sheet = it })
         }
     }
 
@@ -245,43 +305,345 @@ fun SandboxScreen(session: SandboxSession, onExit: () -> Unit, onSave: (SavedWor
     }
 }
 
+private fun scenePoint(world: World, x: Int, z: Int): Vec3 {
+    val sx = WorldScenery.toScene(x, world.map)
+    val sz = WorldScenery.toScene(z, world.map)
+    return Vec3(sx, WorldScenery.height(world.map, sx, sz), sz)
+}
+
+private fun busiestSpot(world: World): Pair<Int, Int> {
+    val map = world.map
+    val counts = IntArray(map.cells)
+    for (animal in world.animals) counts[map.cellIndex(animal.x, animal.z)]++
+    var best = map.cells / 2
+    var bestScore = -1
+    for (cell in 0 until map.cells) {
+        val cx = cell % map.size
+        val cz = cell / map.size
+        var score = 0
+        for (dz in -2..2) for (dx in -2..2) {
+            val x = cx + dx
+            val z = cz + dz
+            if (x in 0 until map.size && z in 0 until map.size) score += counts[z * map.size + x]
+        }
+        if (score > bestScore) {
+            bestScore = score
+            best = cell
+        }
+    }
+    return map.centerX(best) to map.centerZ(best)
+}
+
 @Composable
-private fun CompareBar(session: SandboxSession, onSkip: (Int) -> Unit) {
-    GlassPanel(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                "What if: ${session.whatIf?.label.orEmpty()} · from day ${session.forkDay}",
-                style = MaterialTheme.typography.labelMedium,
-                color = Tone.Sun,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.clip(PillShape).background(Tone.Line)) {
-                    for (changed in listOf(false, true)) {
-                        val selected = session.viewingAlternate == changed
-                        Text(
-                            if (changed) "Changed" else "Original",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) Tone.Ink else Color.White,
-                            modifier = Modifier.clip(PillShape)
-                                .background(if (selected) Tone.Sun else Color.Transparent)
-                                .clickable(role = Role.Tab) {
-                                    session.viewingAlternate = changed
-                                    session.select(null)
-                                }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
+private fun TopBar(session: SandboxSession, onExit: () -> Unit, onMenu: () -> Unit) {
+    val world = session.live
+    GlassPanel(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(GlyphKind.Back, "Leave this world", onExit, background = Color.Transparent, size = 44.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(
+                    session.config.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    val (glyph, tint) = when {
+                        world.drought -> GlyphKind.Sun to Tone.Clay
+                        world.rainToday > 0 -> GlyphKind.Drop to Tone.Sky
+                        else -> GlyphKind.Sun to Tone.Sun
+                    }
+                    Glyph(glyph, tint, size = 12.dp)
+                    Text(
+                        "Day ${world.day} · ${session.statusLine()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            RoundButton(GlyphKind.More, "World menu", onMenu, background = Color.Transparent, size = 44.dp)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PopulationPanel(
+    session: SandboxSession,
+    open: Boolean,
+    onToggle: () -> Unit,
+    onLocate: (Traits) -> Unit,
+    onInfo: (Traits) -> Unit,
+) {
+    val world = session.live
+    val present = SpeciesCatalog.all.filter { world.everPresent[it.index] }
+    if (present.isEmpty()) return
+    val summary = present.joinToString { "${world.count(it)} ${it.plural.lowercase()}" }
+    GlassPanel(
+        Modifier.widthIn(max = if (open) 320.dp else 360.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = Tone.GlassSoft,
+    ) {
+        if (!open) {
+            FlowRow(
+                Modifier.clickable(role = Role.Button, onClickLabel = "Show wildlife", onClick = onToggle)
+                    .semantics { contentDescription = "Wildlife: $summary" }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (traits in present) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        SpeciesDot(traits)
+                        Text("${world.count(traits)}", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                Text(
-                    "+30 days",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.clip(PillShape).background(Tone.Line)
-                        .clickable(enabled = !session.busy, role = Role.Button) { onSkip(30) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+                Glyph(GlyphKind.Down, Color.White.copy(alpha = 0.7f), size = 14.dp)
             }
+            return@GlassPanel
+        }
+        Column(Modifier.padding(vertical = 6.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable(
+                    role = Role.Button,
+                    onClickLabel = "Hide wildlife",
+                    onClick = onToggle,
+                )
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Wildlife", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Glyph(GlyphKind.Up, Color.White.copy(alpha = 0.7f), size = 14.dp)
+            }
+            for (traits in present) {
+                val count = world.count(traits)
+                val earlier = world.history.getOrNull(world.history.size - 6)?.count(traits.id)
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClickLabel = "About ${traits.plural}") { onInfo(traits) }
+                        .padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SpeciesDot(traits)
+                    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                        Text(traits.plural, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                        val trend = when {
+                            count == 0 -> "None left"
+                            earlier == null || earlier == count -> "Steady"
+                            count > earlier -> "Up ${count - earlier} in 5 days"
+                            else -> "Down ${earlier - count} in 5 days"
+                        }
+                        Text(
+                            trend,
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                            color = when {
+                                count == 0 -> Tone.Clay
+                                earlier != null && count < earlier -> Tone.Sun
+                                else -> Color.White.copy(alpha = 0.6f)
+                            },
+                        )
+                    }
+                    Text("$count", style = MaterialTheme.typography.titleSmall)
+                    RoundButton(
+                        GlyphKind.Locate,
+                        "Find ${traits.plural.lowercase()}",
+                        onClick = { onLocate(traits) },
+                        background = Color.Transparent,
+                        size = 44.dp,
+                        enabled = count > 0,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeciesDot(traits: Traits) {
+    Box(
+        Modifier.size(10.dp).clip(CircleShape).background(Tone.of(traits.id))
+            .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+    )
+}
+
+@Composable
+private fun SightingToast(found: Sighting, onOpen: () -> Unit) {
+    val color = when (found.kind) {
+        SightingKind.Hunt, SightingKind.Death, SightingKind.Extinction -> Tone.Clay
+        SightingKind.Birth, SightingKind.Herd -> Tone.Fern
+        SightingKind.Water -> Tone.Sky
+        SightingKind.Grass -> Tone.Sun
+    }
+    val canFocus = found.focusId != null || found.x != null
+    GlassPanel(
+        Modifier.widthIn(max = 340.dp).clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = canFocus, role = Role.Button, onClickLabel = "Show where", onClick = onOpen),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+            Text(
+                found.text,
+                Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+            )
+            Text(
+                if (canFocus) "Day ${found.day} · View" else "Day ${found.day}",
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                color = Tone.Sun,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CameraChip(label: String, modifier: Modifier, onClick: () -> Unit) {
+    GlassPanel(
+        modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Change camera", onClick = onClick)
+            .semantics { contentDescription = "Camera: $label" },
+        shape = CircleShape,
+        color = Tone.GlassSoft,
+    ) {
+        Row(
+            Modifier.height(40.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Glyph(GlyphKind.Frame, Color.White, size = 16.dp)
+            Text(label, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun ControlBar(session: SandboxSession, onSheet: (Sheet) -> Unit) {
+    val world = session.live
+    val compact = LocalDensity.current.fontScale > 1.15f
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RoundButton(
+            if (session.playing) GlyphKind.Pause else GlyphKind.Play,
+            if (session.playing) "Pause" else "Play",
+            onClick = { session.playing = !session.playing },
+            background = Tone.Sun,
+            tint = Tone.Ink,
+            size = 52.dp,
+        )
+        GlassPanel(
+            Modifier.clip(CircleShape)
+                .clickable(role = Role.Button, onClickLabel = "Change speed", onClick = session::cycleSpeed)
+                .semantics { contentDescription = "Speed ${SPEEDS[session.speedIndex].label}" },
+            shape = CircleShape,
+            color = Tone.GlassSoft,
+        ) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Text(SPEEDS[session.speedIndex].label, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        GlassPanel(Modifier.weight(1f), shape = RoundedCornerShape(26.dp), color = Tone.Glass) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+                ToolButton(GlyphKind.Paw, "Animals", compact, Modifier.weight(1f)) { onSheet(Sheet.Add) }
+                ToolButton(GlyphKind.Sun, "Climate", compact, Modifier.weight(1f), active = world.drought) {
+                    onSheet(Sheet.Environment)
+                }
+                ToolButton(GlyphKind.Fork, "What if", compact, Modifier.weight(1f), active = session.comparing) {
+                    onSheet(Sheet.WhatIf)
+                }
+                ToolButton(GlyphKind.Chart, "Insights", compact, Modifier.weight(1f)) { onSheet(Sheet.Insights) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolButton(
+    glyph: GlyphKind,
+    label: String,
+    compact: Boolean,
+    modifier: Modifier,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val tint = if (active) Tone.Sun else Color.White
+    Column(
+        modifier.height(54.dp).clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Glyph(glyph, tint, size = if (compact) 24.dp else 20.dp)
+        if (!compact) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.sp,
+                ),
+                color = tint,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompareBar(session: SandboxSession, onSkip: (Int) -> Unit) {
+    GlassPanel(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(Modifier.clip(CircleShape).background(Tone.Line)) {
+                for (changed in listOf(false, true)) {
+                    val selected = session.viewingAlternate == changed
+                    Text(
+                        if (changed) "Changed" else "Original",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) Tone.Ink else Color.White,
+                        modifier = Modifier.clip(CircleShape)
+                            .background(if (selected) Tone.Sun else Color.Transparent)
+                            .clickable(role = Role.Tab) {
+                                session.viewingAlternate = changed
+                                session.select(null)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                    )
+                }
+            }
+            Text(
+                "${session.whatIf?.label.orEmpty()} · day ${session.forkDay}",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.8f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "+30d",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.clip(CircleShape).background(Tone.Line)
+                    .clickable(enabled = !session.busy, role = Role.Button, onClickLabel = "Run both 30 days") {
+                        onSkip(30)
+                    }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+            )
         }
     }
 }
@@ -289,32 +651,45 @@ private fun CompareBar(session: SandboxSession, onSkip: (Int) -> Unit) {
 @Composable
 private fun AnimalCard(inspected: InspectedAnimal, onInfo: () -> Unit, onClose: () -> Unit) {
     val traits = inspected.animal.species
-    GlassPanel(Modifier.fillMaxWidth()) {
+    GlassPanel(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SpeciesPortrait(traits, Modifier.size(52.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SpeciesPortrait(traits, Modifier.size(64.dp), spin = true)
                 Column(Modifier.weight(1f)) {
-                    Text("${traits.name} #${inspected.animal.id}", style = MaterialTheme.typography.titleMedium)
+                    Text(traits.name, style = MaterialTheme.typography.titleMedium, maxLines = 2)
                     Text(
-                        "${inspected.lifeStage} · ${traits.diet.label}",
+                        traits.scientificName,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.75f),
+                        fontStyle = FontStyle.Italic,
+                        color = Color.White.copy(alpha = 0.7f),
+                    )
+                    Text(
+                        "${inspected.lifeStage} · ${traits.diet.label.lowercase()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
                     )
                 }
-                RoundButton(GlyphKind.Book, "About ${traits.plural}", onInfo, background = Tone.Line, size = 38.dp)
-                RoundButton(GlyphKind.Close, "Close", onClose, background = Tone.Line, size = 38.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    RoundButton(GlyphKind.Close, "Stop following", onClose, background = Tone.Line, size = 44.dp)
+                    RoundButton(
+                        GlyphKind.Book,
+                        "Field guide: ${traits.plural}",
+                        onInfo,
+                        background = Tone.Line,
+                        size = 44.dp,
+                    )
+                }
             }
-            Text(inspected.doing, style = MaterialTheme.typography.titleSmall, color = Tone.Sun)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Tone.Sun))
+                Text(inspected.doing, style = MaterialTheme.typography.titleSmall, color = Tone.Sun)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Meter("Energy", inspected.energyPercent, Tone.Sun, Modifier.weight(1f))
                 Meter("Water", inspected.waterPercent, Tone.Sky, Modifier.weight(1f))
             }
-            for (challenge in inspected.challenges.take(3)) {
-                Text(
-                    "• $challenge",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f),
-                )
+            inspected.challenges.firstOrNull()?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
             }
         }
     }
@@ -339,36 +714,30 @@ private fun AnimalsSheet(session: SandboxSession, modifier: Modifier, onInfo: (T
         for (traits in ordered) {
             val count = world.count(traits)
             SpeciesRow(traits, native = traits.isNativeTo(world.environment.id), onInfo = { onInfo(traits) }) {
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("$count here", style = MaterialTheme.typography.labelMedium)
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        for (amount in listOf(1, 5)) {
-                            Text(
-                                "+$amount",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (session.comparing) Tone.Muted else Tone.Leaf,
-                                modifier = Modifier.clip(PillShape).background(Tone.Leaf.copy(alpha = 0.14f))
-                                    .clickable(enabled = !session.comparing, role = Role.Button) {
-                                        session.apply(AddAnimals(traits.id, amount))
-                                    }
-                                    .padding(horizontal = 9.dp, vertical = 9.dp)
-                                    .semantics { contentDescription = "Add $amount ${traits.plural}" },
-                            )
-                        }
-                        RoundButton(
-                            GlyphKind.Trash,
-                            "Remove all ${traits.plural}",
-                            onClick = { session.apply(RemoveSpecies(traits.id)) },
-                            background = Tone.Clay.copy(alpha = 0.12f),
-                            tint = Tone.Clay,
-                            size = 34.dp,
-                            enabled = count > 0 && !session.comparing,
-                        )
-                    }
+                Text("$count here", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                for (amount in listOf(1, 5)) {
+                    Text(
+                        "+$amount",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (session.comparing) Tone.Muted else Tone.Leaf,
+                        modifier = Modifier.padding(end = 6.dp).clip(PillShape)
+                            .background(Tone.Leaf.copy(alpha = 0.14f))
+                            .clickable(enabled = !session.comparing, role = Role.Button) {
+                                session.apply(AddAnimals(traits.id, amount))
+                            }
+                            .padding(horizontal = 12.dp, vertical = 11.dp)
+                            .semantics { contentDescription = "Add $amount ${traits.plural}" },
+                    )
                 }
+                RoundButton(
+                    GlyphKind.Trash,
+                    "Remove all ${traits.plural}",
+                    onClick = { session.apply(RemoveSpecies(traits.id)) },
+                    background = Tone.Clay.copy(alpha = 0.12f),
+                    tint = Tone.Clay,
+                    size = 44.dp,
+                    enabled = count > 0 && !session.comparing,
+                )
             }
         }
     }
@@ -440,7 +809,7 @@ private fun ScaleRow(title: String, current: Int, enabled: Boolean, onChange: (I
 
 @Composable
 private fun WhatIfSheet(session: SandboxSession, modifier: Modifier, onSkip: (Int) -> Unit, onClose: () -> Unit) {
-    val world = session.primary
+    val world = if (session.comparing) session.primary else session.live
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("What if?", style = MaterialTheme.typography.headlineSmall)
         if (session.comparing) {
@@ -571,6 +940,17 @@ private fun MenuSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Wildlife alerts", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Short notes when the model records a hunt, birth, death or water change",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = session.alerts, onCheckedChange = { session.alerts = it })
         }
         SectionLabel("Run ahead")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

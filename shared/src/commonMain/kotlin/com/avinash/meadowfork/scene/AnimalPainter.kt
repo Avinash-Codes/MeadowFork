@@ -5,6 +5,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 class AnimalPose(
     val key: Any,
@@ -16,19 +17,33 @@ class AnimalPose(
     val headingX: Float,
     val headingZ: Float,
     val gait: Float,
-    val stridePhase: Float,
     val headDown: Float,
     val rest: Float = 0f,
+    val crouch: Float = 0f,
+    val alert: Float = 0f,
     val fallen: Float = 0f,
     val scale: Float = 1f,
     val alpha: Float = 1f,
 )
 
 class AnimalPainter {
-    private class Smoothed(var yaw: Float, var headDown: Float, var rest: Float, var frame: Int)
+    private class Motion(
+        var yaw: Float,
+        var headDown: Float,
+        var rest: Float,
+        var crouch: Float,
+        var alert: Float,
+        var gait: Float,
+        var x: Float,
+        var z: Float,
+        var phase: Float,
+        var time: Float,
+        var frame: Int,
+    )
 
-    private val smoothed = HashMap<Any, Smoothed>()
+    private val motions = HashMap<Any, Motion>()
     private val placement = Matrix34()
+    private val body = Matrix34()
     private val local = Matrix34()
     private val combined = Matrix34()
     private val projected = FloatArray(3)
@@ -40,22 +55,24 @@ class AnimalPainter {
     fun begin() {
         pickKeys.clear()
         frame++
-        if (frame % 600 == 0) smoothed.entries.removeAll { frame - it.value.frame > 300 }
+        if (frame % 600 == 0) motions.entries.removeAll { frame - it.value.frame > 300 }
     }
 
     fun draw(renderer: SceneRenderer, pose: AnimalPose, time: Float, selected: Boolean, camera: OrbitCamera?) {
         val model = pose.model
-        val state = smooth(pose)
+        val state = motionOf(pose, time)
         val roll = pose.fallen * PI.toFloat() / 2f * if (pose.seed % 2 == 0) 1f else -1f
-        val moving = pose.gait > 0f
+        val gait = state.gait
+        val phase = state.phase
+        val heavy = model.legHeight > 0.45f
         val bob = when {
-            moving && model.hop > 0f -> abs(sin(pose.stridePhase * 0.5f)) * 0.09f * model.hop
-            moving -> abs(sin(pose.stridePhase)) * 0.025f * pose.gait
-            else -> sin(time * 2.2f + pose.seed) * 0.004f
+            gait > 0.05f && model.hop > 0f -> abs(sin(phase * 0.5f)) * 0.1f * model.hop * minOf(gait, 1.5f)
+            gait > 1.2f -> abs(sin(phase)) * 0.06f * model.legHeight * gait
+            else -> abs(sin(phase)) * 0.05f * model.legHeight * gait
         }
-        val lowered = model.legHeight * 0.55f * state.rest * pose.scale
+        val lowered = model.legHeight * (0.55f * state.rest + 0.28f * state.crouch) * pose.scale
         if (pose.alpha > 0.6f && pose.fallen < 0.5f) {
-            placement.setPlacement(pose.x, pose.y, pose.z, 0f, 0f, model.shadowRadius * pose.scale)
+            placement.setPlacement(pose.x, pose.y, pose.z, state.yaw, 0f, model.shadowRadius * pose.scale)
             renderer.submitMesh(AnimalModels.shadow, placement, renderer.shadows, lit = false)
         }
         if (selected) {
@@ -63,14 +80,30 @@ class AnimalPainter {
             renderer.submitMesh(AnimalModels.selectionRing, placement, renderer.shadows, lit = false)
             camera?.focusOn(Vec3(pose.x, pose.y, pose.z))
         }
-        placement.setPlacement(pose.x, pose.y + bob - lowered, pose.z, state.yaw, roll, pose.scale)
+        val sway = if (heavy && gait > 0.05f) sin(phase) * 0.05f else 0f
+        placement.setPlacement(pose.x, pose.y + bob * pose.scale - lowered, pose.z, state.yaw, roll + sway, pose.scale)
+        val rock = if (gait > 1.2f && model.hop == 0f) sin(phase + 0.8f) * 0.07f * (gait - 1f) else 0f
+        val pitch = rock - state.crouch * 0.06f
+        if (pitch != 0f) {
+            local.setPitchAbout(model.centerHeight, 0f, pitch)
+            body.setProduct(placement, local)
+        } else {
+            placement.m.copyInto(body.m)
+        }
         for (part in model.parts) {
-            val angle = partAngle(part.kind, pose, state, time)
+            if (part.kind == PartKind.Body) {
+                val breath = if (gait < 0.05f) 1f + sin(time * 2.1f + pose.seed) * 0.014f else 1f
+                local.setStretchAbout(model.legHeight, breath)
+                combined.setProduct(body, local)
+                renderer.submitMesh(part.mesh, combined, renderer.objects, alpha = pose.alpha)
+                continue
+            }
+            val angle = partAngle(part.kind, model, state, time, pose.seed)
             if (angle == 0f) {
-                renderer.submitMesh(part.mesh, placement, renderer.objects, alpha = pose.alpha)
+                renderer.submitMesh(part.mesh, body, renderer.objects, alpha = pose.alpha)
             } else {
                 local.setPitchAbout(part.pivotY, part.pivotZ, angle)
-                combined.setProduct(placement, local)
+                combined.setProduct(body, local)
                 renderer.submitMesh(part.mesh, combined, renderer.objects, alpha = pose.alpha)
             }
         }
@@ -101,36 +134,89 @@ class AnimalPainter {
         return best
     }
 
-    private fun smooth(pose: AnimalPose): Smoothed {
-        val state = smoothed.getOrPut(pose.key) { Smoothed(pose.seed * 2.4f, pose.headDown, pose.rest, frame) }
+    private fun motionOf(pose: AnimalPose, time: Float): Motion {
+        val state = motions.getOrPut(pose.key) {
+            Motion(
+                yaw = if (pose.headingX == 0f && pose.headingZ == 0f) {
+                    pose.seed * 2.4f
+                } else {
+                    atan2(pose.headingX, pose.headingZ)
+                },
+                headDown = pose.headDown,
+                rest = pose.rest,
+                crouch = pose.crouch,
+                alert = pose.alert,
+                gait = pose.gait,
+                x = pose.x,
+                z = pose.z,
+                phase = pose.seed * 1.7f,
+                time = time,
+                frame = frame,
+            )
+        }
+        val dt = (time - state.time).coerceIn(0f, 0.1f)
+        state.time = time
         state.frame = frame
+        val dx = pose.x - state.x
+        val dz = pose.z - state.z
+        state.x = pose.x
+        state.z = pose.z
+        val moved = sqrt(dx * dx + dz * dz) / pose.scale
+        if (moved < 1f) {
+            val stride = pose.model.legHeight * 3.4f
+            val cadence = if (pose.model.hop > 0f) 4.5f else 3.2f
+            state.phase += minOf(moved / stride, dt * cadence) * 2f * PI.toFloat()
+        }
         if (pose.headingX != 0f || pose.headingZ != 0f) {
             var delta = atan2(pose.headingX, pose.headingZ) - state.yaw
             while (delta > PI) delta -= 2f * PI.toFloat()
             while (delta < -PI) delta += 2f * PI.toFloat()
-            state.yaw += delta * 0.25f
+            val step = delta * minOf(1f, dt * 7f)
+            state.yaw += step.coerceIn(-dt * TURN_RATE, dt * TURN_RATE)
         }
-        state.headDown += (pose.headDown - state.headDown) * 0.2f
-        state.rest += (pose.rest - state.rest) * 0.12f
+        val blend = minOf(1f, dt * 6f)
+        state.headDown += (pose.headDown - state.headDown) * blend
+        state.rest += (pose.rest - state.rest) * minOf(1f, dt * 3f)
+        state.crouch += (pose.crouch - state.crouch) * blend
+        state.alert += (pose.alert - state.alert) * blend
+        state.gait += (pose.gait - state.gait) * minOf(1f, dt * 8f)
         return state
     }
 
-    private fun partAngle(kind: PartKind, pose: AnimalPose, state: Smoothed, time: Float): Float {
-        val model = pose.model
-        val swing = sin(pose.stridePhase) * 0.55f * minOf(pose.gait, 1.4f)
+    private fun partAngle(kind: PartKind, model: AnimalModel, state: Motion, time: Float, seed: Int): Float {
+        val gait = state.gait
+        val phase = state.phase
+        val reach = when {
+            model.legHeight > 0.45f -> 0.32f
+            state.crouch > 0.5f -> 0.3f
+            else -> 0.55f
+        }
+        val walk = sin(phase) * reach * minOf(gait, 1f)
+        val run = (gait - 1f).coerceIn(0f, 1f)
+        val front = sin(phase) * 0.85f
+        val back = sin(phase + 2.2f) * 0.85f
+        fun leg(diagonal: Float, paired: Float) = diagonal * (1f - run) + paired * run
         val fold = state.rest * 1.25f
+        val bounding = model.hop > 0f
         return when (kind) {
             PartKind.Body -> 0f
             PartKind.Head -> {
-                val idle = if (pose.gait == 0f) sin(time * 1.3f + pose.seed) * 0.04f else 0f
-                state.headDown * model.headPitch + idle
+                val idle = if (gait < 0.05f) sin(time * 1.3f + seed) * 0.05f else sin(phase * 2f) * 0.03f * gait
+                state.headDown * model.headPitch + idle - state.alert * 0.15f
             }
-            PartKind.FrontLeftLeg -> swing - fold
-            PartKind.BackRightLeg -> swing + fold
-            PartKind.FrontRightLeg -> -swing - fold
-            PartKind.BackLeftLeg -> -swing + fold
-            PartKind.Tail -> model.tailRest + sin(time * 3f + pose.seed) * model.tailSwing
-            PartKind.Trunk -> sin(time * 1.4f + pose.seed) * 0.1f - state.headDown * 0.45f
+            PartKind.FrontLeftLeg -> (if (bounding) front * minOf(gait, 1f) else leg(walk, front)) - fold
+            PartKind.FrontRightLeg -> (if (bounding) front * minOf(gait, 1f) else leg(-walk, front * 0.9f)) - fold
+            PartKind.BackLeftLeg -> (if (bounding) back * minOf(gait, 1f) else leg(-walk, back)) + fold
+            PartKind.BackRightLeg -> (if (bounding) back * minOf(gait, 1f) else leg(walk, back * 0.9f)) + fold
+            PartKind.Tail -> {
+                val speed = 3f + gait * 3f
+                model.tailRest - state.alert * 0.9f + sin(time * speed + seed) * model.tailSwing * (1f + gait * 0.5f)
+            }
+            PartKind.Trunk -> sin(time * 1.4f + seed) * 0.1f - state.headDown * 0.45f + sin(phase) * 0.08f * gait
         }
+    }
+
+    private companion object {
+        const val TURN_RATE = 5f
     }
 }

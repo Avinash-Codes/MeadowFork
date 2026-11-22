@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -180,6 +183,7 @@ fun SpeciesPortrait(traits: Traits, modifier: Modifier = Modifier, spin: Boolean
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SpeciesRow(
     traits: Traits,
@@ -193,32 +197,49 @@ fun SpeciesRow(
             .fillMaxWidth()
             .clip(CardShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .clickable(onClick = onInfo)
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SpeciesPortrait(traits, Modifier.size(60.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                traits.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        SpeciesPortrait(
+            traits,
+            Modifier.size(84.dp).clip(RoundedCornerShape(18.dp))
+                .clickable(role = Role.Button, onClickLabel = "About ${traits.plural}", onClick = onInfo),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(traits.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        traits.scientificName,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontStyle = FontStyle.Italic,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                RoundButton(
+                    GlyphKind.Book,
+                    "About ${traits.plural}",
+                    onClick = onInfo,
+                    background = Color.Transparent,
+                    tint = Tone.Leaf,
+                    size = 44.dp,
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Tag(traits.diet.label, Tone.of(traits.diet))
+                Tag(traits.sociality.label, Tone.Muted)
                 if (!native) Tag("Not native", Tone.Clay)
             }
-            Text(
-                traits.role.substringBefore('.') + ".",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+                content = trailing,
             )
         }
-        trailing()
     }
 }
 
@@ -244,17 +265,21 @@ fun TrendChart(
     modifier: Modifier = Modifier,
     maxValue: Int? = null,
     markDay: Int? = null,
+    height: Dp = 130.dp,
+    showGrid: Boolean = true,
 ) {
     val grid = MaterialTheme.colorScheme.outlineVariant
-    Canvas(modifier.fillMaxWidth().height(130.dp).semantics { contentDescription = description }) {
+    Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = description }) {
         val longest = series.maxOfOrNull { it.values.size } ?: 0
         if (longest < 2) return@Canvas
         val top = (maxValue ?: series.maxOf { it.values.maxOrNull() ?: 0 }).coerceAtLeast(1) * 1.1f
         fun x(index: Int) = size.width * index / (longest - 1)
         fun y(value: Int) = size.height * (1f - value / top)
-        for (step in 0..2) {
-            val lineY = size.height * step / 2f
-            drawLine(grid, Offset(0f, lineY), Offset(size.width, lineY), 1.dp.toPx())
+        if (showGrid) {
+            for (step in 0..2) {
+                val lineY = size.height * step / 2f
+                drawLine(grid, Offset(0f, lineY), Offset(size.width, lineY), 1.dp.toPx())
+            }
         }
         if (markDay != null && markDay in 1 until longest) {
             val markX = x(markDay)

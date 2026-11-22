@@ -249,7 +249,10 @@ decomposer communities; humans.
   (Huffaker 1958) and for simple predator–prey models without refuges (Rosenzweig & MacArthur 1963). It is
   reported, not hidden.
 - **Sensitivity to the seed.** Two worlds with the same settings and different seeds can end very differently. A
-  single what-if comparison is one pair of runs and should be read that way.
+  single what-if comparison is one pair of runs and should be read that way. The app's *Repeat with 10 seeds* replays
+  the same setup and the same change with ten seeds (the first is the world's own) and plots changed minus original
+  for each species, so a learner can see whether a difference repeats or was one run's luck. Ten seeds show spread;
+  they are not a statistical test.
 - **Elephants in dry worlds.** Elephants need so much food and water that they are often the first to starve when
   smaller grazers have cropped a dry savanna.
 - **Tuned, not fitted.** Parameters marked Simpl. were adjusted by hand until behaviour looked reasonable. No
@@ -261,9 +264,72 @@ The shared tests assert species validity, predator–prey eligibility, feeding a
 winter effects, thirst deaths under scarcity, per-species accounting (start + born − died = alive), state bounds,
 replay determinism, a fixed state hash that must match on the JVM and on iOS, what-if isolation, branching from a
 stored state, real effects of adding and removing species, and save and load round trips. They check that the model
-does what this document says. They do not check that the model matches nature.
+does what this document says. Further tests check that the ten-seed repeat reproduces the interactive comparison
+exactly when given the world's own seed, that every predation death records its hunter, that the event notes shown in
+the app come from recorded kills, births and water changes and never alter the simulation, and that saves written
+before the summary fields existed still load and replay to the same state. They do not check that the model matches
+nature.
 
-## 10. The original lesson's model
+## 10. Review: what the 40-day year distorts
+
+This section was written after a critical review of the compression described in section 2. Nothing in the engine
+was changed as a result; the reasons and a versioned path for changing it follow.
+
+**The issue.** Life-history durations (maturity, birth interval, lifespan) were taken from real values and multiplied
+by 40/365. Daily rations, daily plant growth, daily water use and hourly hunting were not. So the amount an animal eats
+between one birth and the next is about 9.1 times smaller than in nature:
+
+| Species | Model days between births | Food eaten between births in the model | Same interval uncompressed |
+| --- | --- | --- | --- |
+| Lion | 80 | 480 kg meat | about 4,400 kg |
+| African elephant | 180 | 12,600 kg plants | about 115,000 kg |
+| Plains zebra | 45 | 360 kg plants | about 3,300 kg |
+| Thomson's gazelle | 23 | 16 kg plants | about 150 kg |
+| Grey wolf | 40 | 120 kg meat | about 1,100 kg |
+| Red deer | 40 | 140 kg plants | about 1,300 kg |
+| European rabbit | 5 | 0.6 kg plants | about 5.5 kg |
+| Red fox | 40 | 18 kg mixed | about 160 kg |
+
+**What it distorts.**
+
+- *Reproduction relative to feeding.* Every species turns food into offspring about nine times more efficiently
+  than it would in nature. Numbers therefore respond to good and bad conditions within weeks of model time.
+- *Predator–prey balance.* In model years, one lion eats roughly 240 kg a year, which a single zebra's yearly
+  production of young can almost replace; in nature a lion needs the yearly production of several zebras. The
+  higher effective conversion from prey to predators is the textbook condition for unstable, overshooting
+  predator–prey cycles (Rosenzweig 1971; Rosenzweig & MacArthur 1963). The predator boom and bust in section 8 is
+  at least partly a product of this compression, not only of the small closed map.
+- *Resource depletion.* Daily grazing and daily regrowth are balanced at real rates, but herbivore numbers can grow
+  nine times faster per kilogram eaten, so after a wet season they overshoot and crop the grass down quickly.
+- *Seasonal survival.* Each season lasts 10 days. Most species carry 6–20 days of energy reserve, so an adult can live
+  through an entire dry season on reserves if it can reach water. Real dry-season die-offs, which build over months,
+  are underrepresented; thirst, through shrinking waterholes, is the main seasonal killer instead.
+- *Survival patterns.* A lifespan is 9.1 times shorter in days, but the daily risk of being hunted is not reduced, so
+  an animal faces far fewer days of risk per lifetime than a real one. Deaths from old age are therefore more common,
+  and the age structure older, than the literature would suggest.
+- *Long-term dynamics.* Taken together, populations cycle faster and with larger swings than real ones, and
+  extinctions in small worlds come sooner. Results should be read as qualitative directions ("more zebras without
+  lions"), never as rates or timings.
+
+**Classification of values.**
+
+| Kind | Examples |
+| --- | --- |
+| Literature-supported | Body masses, litter sizes, daily rations (1–2.5% of body mass), prey size preferences, activity hours |
+| Simplified assumptions | The 40-day year, ten-day seasons, the 24 × 24 map, single-step hunts, no disease or migration |
+| Tuned by hand | Reserve days, speeds, vision, vigilance, breeding chance, crowding limits, hunting success after the base value |
+| Emergent results | Herds gathering at water, predator boom and bust, which species dies out first, what-if differences |
+
+**A versioned path, not yet taken.** Making reproduction slower would change every run, every saved world and every
+guided result, and it would not by itself make the model accurate. The proposed change is therefore a rule version
+rather than an edit: a `rules` number in the world settings and in saves, where version 1 is today's behaviour and is
+what every existing save and preset replays with, and version 2 scales the birth interval, maturity and lifespan by a
+single documented factor while leaving daily needs unchanged. It would be accepted only with: the existing version 1
+state hash and reference tests left untouched; a sensitivity test comparing versions 1 and 2 across the same seeds for
+the size and timing of predator swings; and a note in the app on which rule version a world uses. Until then the
+distortion is stated here and in the app instead of being tuned away.
+
+## 11. The original lesson's model
 
 A 20 × 20 meadow of grass, sheep and wolves with one step per day:
 
@@ -298,6 +364,8 @@ It leaves out seasons, ageing, water and body size, and is kept for its fixed, r
 - Mech, L. D. & Boitani, L. (eds) (2003). *Wolves: Behavior, Ecology, and Conservation*.
 - Nowak, R. M. (1999). *Walker's Mammals of the World*, 6th edition.
 - Owen-Smith, R. N. (1988). *Megaherbivores*.
+- Rosenzweig, M. L. (1971). Paradox of enrichment: destabilization of exploitation ecosystems in ecological time.
+  *Science* 171.
 - Rosenzweig, M. L. & MacArthur, R. H. (1963). Graphical representation and stability conditions of
   predator–prey interactions. *The American Naturalist* 97.
 - Schaller, G. B. (1972). *The Serengeti Lion*.

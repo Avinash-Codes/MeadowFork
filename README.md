@@ -9,23 +9,27 @@ individual with its own energy, water, age and intent, simulated by one determin
 both platforms.
 
 At any moment you can ask **What if?** MeadowFork copies the exact world, applies one change to the copy only
-(remove a species, add animals, start a drought, cut the water or the vegetation) and runs both worlds side by side,
-then explains what differed and why.
+(remove a species, add animals, start a drought, cut the water or the vegetation) and runs both worlds side by side.
+It shows what differed and what the model recorded in each world, and it can repeat the same comparison across ten
+seeds so you can see whether a difference holds up or was one run's luck.
 
 It is a teaching model. It shows how ecological mechanisms interact; it is not validated against field data and it
 does not predict real wildlife populations. [MODEL.md](MODEL.md) documents every assumption.
 
 ## Try it in two minutes
 
-1. On the home screen tap **Create ecosystem**. Pick the **African savanna**, keep the suggested lions, elephants,
+1. On the home screen tap **Create an ecosystem**. Pick the **African savanna**, keep the suggested lions, elephants,
    zebras and gazelles (tap any species to read what the model assumes about it and where each number comes from),
    and tap **Create world**.
-2. Watch. Drag to orbit, pinch to zoom, and tap any animal to follow it: you see its life stage, energy, water, what
-   it is doing right now and what is troubling it.
+2. Watch. Drag to orbit, pinch to zoom, drag with two fingers to pan, and tap any animal to follow it: a field-guide
+   card shows its species, life stage, energy, water, what it is doing right now and what is troubling it. Tap the
+   wildlife counter to see every species with its trend and a **Find** button, and tap an event note (a hunt, a
+   birth, a waterhole drying up) to fly the camera there.
 3. Tap **What if**, choose **Remove all lions**, then **+30 days** twice. Switch between **Original** and **Changed**.
-4. Open **Insights**: population curves for both worlds, grass and water, births and deaths by cause, who ate whom,
-   and a plain-language comparison.
-5. Open the **⋯** menu to save the world. It reappears under **My worlds**, even after restarting the app.
+4. Open **Insights**: original against changed for every species with the difference, a chart you can switch
+   between species, grass and water, the counts each world recorded, and **Repeat with 10 seeds**. Below that are
+   population curves, species health, grass and water, and who ate whom.
+5. Open the **⋯** menu to save the world. It reappears under **Saved**, even after restarting the app.
 
 Other things to try: **Climate → Drought**, **Animals → +5** of a species that does not belong (it is marked
 *Not native* and the inspector tells you why it struggles), the **Northern forest** preset, and
@@ -38,11 +42,13 @@ Other things to try: **Climate → Drought**, **Animals → +5** of a species th
 | Home | Create ecosystem, presets, guided experiments, saved worlds and an in-app explanation of the model, over a live savanna. |
 | Builder | Three steps: environment (African savanna or temperate forest and grassland), wildlife with counts, then vegetation, water, starting season, seed and name. |
 | Species | Lion, African elephant, plains zebra, Thomson's gazelle, grey wolf, red deer, European rabbit, red fox, and domestic sheep as an experimental species. Nine distinct low-poly models. |
-| World | Play, pause, four speeds, run ahead 10/30/60 days, add or remove animals while it runs, drought and water and fertility controls. |
-| Inspector | Species, sex and life stage, energy, water, current behaviour, current problems, and the species knowledge panel. |
-| What if | Two worlds from one stored state, switchable at any time, with a comparison table and explanations. |
-| Insights | Population trends, grass, browse and water, births, deaths by cause, predation matrix, event feed, extinctions. |
-| Saves | Versioned, stored on the device, restored by deterministic replay. |
+| World | A full-screen 3D diorama with a compact top bar, a collapsible wildlife counter, play, pause, four speeds, run ahead 10/30/60 days, add or remove animals while it runs, drought and water and fertility controls. |
+| Camera | Overview, Explore (flies to the busiest area) and Follow (tracks the selected animal from a low angle); drag to orbit, pinch to zoom, two fingers to pan, all bounded to the map. |
+| Events | Optional notes built only from what the engine recorded: hunts with the actual hunter, births, deaths from thirst or hunger, herds drinking together, waterholes drying, scarce grass, extinctions. Tap one to fly there. |
+| Inspector | Field-guide card: species, scientific name, sex and life stage, energy, water, current behaviour, current problems, and the full species knowledge panel. |
+| What if | Two worlds from one stored state, switchable at any time, with difference bars, a switchable comparison chart, recorded counts kept apart from interpretation, and a 10-seed paired repeat. |
+| Insights | Population trends, species health (trend, average energy and water, status), grass, browse and water, births and deaths by cause, who ate whom, recent sightings. |
+| Saves | Versioned, stored on the device, restored by deterministic replay, listed with a 3D thumbnail, species counts and when they were saved. |
 
 ## Android quick start
 
@@ -105,7 +111,7 @@ xcrun simctl launch "iPhone 17e" com.avinash.meadowfork.MeadowFork
 
 ## Tests
 
-The same 47 shared tests run on the Android host runner and on the iPhone Simulator:
+The same 57 shared tests run on the Android host runner and on the iPhone Simulator:
 
 ```bash
 ./gradlew :shared:testAndroidHostTest
@@ -115,7 +121,7 @@ The same 47 shared tests run on the Android host runner and on the iPhone Simula
 ./gradlew :shared:iosSimulatorArm64Test
 ```
 
-The 24 tests for the ecosystem engine cover:
+The 28 tests for the ecosystem engine cover:
 
 - every species definition passing validation, and broken definitions being caught;
 - predator–prey eligibility by body size and diet (lions take zebra and young elephants but not adult elephants;
@@ -131,7 +137,16 @@ The 24 tests for the ecosystem engine cover:
 - what-if isolation: a copy with no change stays identical, an intervention changes only the copy, and branching
   from an earlier stored state matches a full replay;
 - adding and removing species changing the real simulated state;
-- save and load round trips, and rejection of broken or future-format saves.
+- save and load round trips, and rejection of broken or future-format saves; saves written before the counts and
+  save-time fields existed still load and replay to the same state;
+- the 10-seed repeat reproducing the interactive comparison exactly when given the world's own seed, and every
+  predation death recording the animal that made the kill.
+
+Two tests cover the sandbox session: event notes come only from recorded kills, births and water changes, and
+watching for them never changes the simulation. Four cover the new renderer and camera: panning stays inside the
+map and camera transitions settle where they were sent; the terrain surface is valid and animals are placed at its
+exact height; terrain colour changes smoothly between neighbouring vertices, so the simulation grid is not drawn;
+and a new spring forest is not drawn under snow before its first simulated hour.
 
 The other 23 tests are the original lesson's: its keyed random draws, rules, reference checkpoints, fork isolation,
 the 20-seed batch, and the 3D placement of every animal on its simulated tile.
@@ -141,8 +156,8 @@ Android lint runs with `./gradlew :androidApp:lintDebug` and reports no errors.
 ## Architecture
 
 Everything except two app entry points and three small platform adapters lives in the `shared` module. Counting
-non-blank lines of Kotlin and Swift app source, excluding tests and build files, about 98% is shared
-(roughly 8,300 of 8,450 lines).
+non-blank lines of Kotlin and Swift app source, excluding tests and build files, about 99% is shared
+(roughly 10,100 of 10,200 lines).
 
 | Package in `shared/src/commonMain` | What it does |
 | --- | --- |
@@ -151,7 +166,7 @@ non-blank lines of Kotlin and Swift app source, excluding tests and build files,
 | `scene` | The 3D pipeline: orbit camera, low-poly mesh building, nine procedural animal models, biome scenery, and a generic `SceneContent` interface that both the sandbox and the original lesson draw through. |
 | `ui` | Screens and state holders: home, builder, sandbox, sheets, insights, species knowledge, model explanation, and the original lesson. |
 
-Platform code is 154 lines in total: `MainActivity` on Android, the SwiftUI wrapper on iOS, a reduced-motion check,
+Platform code is about 125 lines in total: `MainActivity` on Android, the SwiftUI wrapper on iOS, a reduced-motion check,
 a save store (a file on Android, `NSUserDefaults` on iOS) and one function per platform that hands a finished
 triangle batch to the native Skia canvas.
 
@@ -170,20 +185,36 @@ current position for smooth motion, and that is all. Frame rate, camera and scre
 ### How the 3D works
 
 The scene is drawn by a small shared Kotlin pipeline on top of Skia, the GPU-backed renderer Compose already uses on
-both platforms. Each frame, Kotlin projects the low-poly triangles through the orbit camera, lights each face with a
-sun, a sky fill and distance fog, culls back faces, sorts by depth and submits one vertex batch per layer (ground,
-shadows, objects). Scenery is lit once per world, and the ground is rebuilt only when vegetation changes enough to
-be visible, so you can see grass being grazed down, drought yellowing the land and snow in a temperate winter.
+both platforms. Each frame, Kotlin projects triangles through the orbit camera and hands vertex batches to the
+native canvas, one per layer: terrain, ground, shadows and water, grass, objects, and an overlay for locator pins.
 
-This was chosen after checking the alternatives. SceneView's Compose Multiplatform module is a single-model viewer
-(alpha on iOS, no per-frame callback there, and its iOS backend is the deprecated SceneViewSwift package), so it
-cannot drive hundreds of independently animated animals. A native Filament plus RealityKit pair would need two
-renderers, a Swift bridge and converted assets. The shared pipeline keeps one code path, identical visuals on both
-platforms and no asset pipeline.
+- **Terrain without a grid.** The ground is one indexed heightfield at half-cell resolution with a colour per vertex.
+  Each vertex samples the simulated cells around it (grass left, browse left, habitat) through a gentle domain warp,
+  adds low-frequency variation, and is lit with a smooth normal, so the GPU blends colour across the surface. The
+  simulation is still a 24 × 24 grid; the drawing no longer shows it. The colours are recomputed every six hours of
+  model time, so grazing, drought and snow show on the ground; positions and indices are built once per world.
+- **Biomes.** The savanna has flat-topped acacias, termite mounds, rock outcrops on bare ground and warm low sun; the
+  forest has conifer stands, broadleaf trees that turn in autumn and lose their leaves in winter, shrubs, fallen logs
+  and cooler light. Trees and shrubs cast soft shadows; animals have soft contact shadows.
+- **Water.** Waterholes are irregular, deep in the middle, shallow and translucent at the edge, ringed with wet mud,
+  and carry slow glints. They shrink with the simulated water volume and expose the muddy bed as they dry.
+- **Animals.** Nine procedural low-poly models with tapered jointed legs, eyes and species features (mane, trunk and
+  ear fans, stripes, lyre horns, antlers, bushy tails), drawn about 1.6 times life size against the map so they read
+  at a distance. Every pose comes from the engine's state: stride length follows the distance actually walked;
+  running gallops; stalking crouches; fleeing raises the tail; grazing, browsing, drinking and feeding lower the
+  head; resting predators and sleeping prey lie down; idle animals breathe; the dead fall and fade.
 
-Measured: an Android release build on a headless emulator held 60 frames per second in the savanna world with 0.56%
-janky frames. The world is capped at 400 animals. Debug builds are noticeably slower; use Release to judge
-smoothness.
+Considered and rejected after checking the alternatives: SceneView's Compose Multiplatform module is a single-model
+viewer (alpha on iOS, no per-frame callback there, and its iOS backend is the deprecated SceneViewSwift package), so
+it cannot drive hundreds of independently animated animals; a native Filament plus RealityKit pair would need two
+renderers, a Swift bridge and converted assets. Per-vertex colour and an indexed terrain were the missing pieces in
+the shared pipeline, so it was improved rather than replaced. No GLB assets are used, because this renderer does not
+load them and the procedural models are drawn by the same code on both platforms.
+
+Measured on the Android emulator with a Release build, which rasterises through software rather than a real GPU: a
+median frame of about 30 ms in the savanna world, with 5–11% janky frames across runs. That is lower than before this redesign
+(more triangles, smooth shading and alpha shadows) and has not been measured on physical devices or on iOS. The
+world is capped at 400 animals. Debug builds are noticeably slower; use Release to judge smoothness.
 
 ## The ecosystem model in brief
 
@@ -234,9 +265,15 @@ median difference of +81.5 sheep and −122.5 ready grass tiles.
   100 to 250 days. That is the expected behaviour of a closed predator–prey system this size, and it is a useful
   thing to discuss, but it means long runs often lose species.
 - Two environments and nine species. Adding more means adding data, a model and tests, not new rules.
-- A what-if compares one pair of runs from one seed. The original lesson has a 20-seed repeat; the sandbox does not
-  yet.
-- No sound, no tablet-specific layout, no localisation.
+- A what-if is one pair of runs; *Repeat with 10 seeds* shows the spread across seeds, but ten seeds are not a
+  statistical test.
+- The 40-day model year makes populations swing faster and harder than real ones. [MODEL.md](MODEL.md) section 10
+  explains the distortion and proposes a versioned fix that has not been implemented.
+- Event notes can fly the camera to where something happened, but the app does not store past states, so it cannot
+  jump back to that moment.
+- Trees can still hide animals in dense forest; the locator pins draw over them.
+- No day and night cycle, no wind in the trees, no sound, no tablet-specific layout, no localisation.
+- Frame rate has only been measured on the Android emulator. It has not been measured on physical devices or on iOS.
 - Saves replay from day 0, so loading a world that is several hundred days old takes a moment.
 
 ## Credits

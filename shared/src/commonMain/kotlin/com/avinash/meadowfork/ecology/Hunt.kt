@@ -99,7 +99,7 @@ object Hunt {
         }
         val chance = strikeChance(hunter.species, target, day, allies, defenders)
         if (KeyedRandom.roll(world.seed, world.tick, Draw.STRIKE, hunter.id, target.id, 100) < chance) {
-            world.kill(target, Fate.Predation)
+            world.kill(target, Fate.Predation, hunter.id)
             world.kills[hunter.species.index][target.species.index]++
             val meat = (target.massGrams(day).toLong() * EDIBLE_PERCENT / 100).toInt()
             world.carcasses += Carcass(target.x, target.z, meat, target.species.index)

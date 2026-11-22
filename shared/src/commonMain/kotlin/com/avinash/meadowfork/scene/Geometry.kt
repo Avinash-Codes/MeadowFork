@@ -25,21 +25,33 @@ data class Vec3(val x: Float, val y: Float, val z: Float) {
 }
 
 class Mesh(val positions: FloatArray, val colors: IntArray) {
-    val triangleCount: Int get() = colors.size
+    val triangleCount: Int get() = positions.size / 9
 }
 
 class MeshBuilder {
     private val positions = ArrayList<Float>()
     private val colors = ArrayList<Int>()
 
-    fun triangle(a: Vec3, b: Vec3, c: Vec3, color: Int, inside: Vec3? = null) {
+    fun triangle(a: Vec3, b: Vec3, c: Vec3, color: Int, inside: Vec3? = null) =
+        triangle(a, b, c, color, color, color, inside)
+
+    fun triangle(a: Vec3, b: Vec3, c: Vec3, colorA: Int, colorB: Int, colorC: Int, inside: Vec3? = null) {
         val outward = inside == null || ((b - a) cross (c - a)) dot (a - inside) >= 0f
-        val (second, third) = if (outward) b to c else c to b
-        for (point in listOf(a, second, third)) {
-            positions += point.x
-            positions += point.y
-            positions += point.z
+        if (outward) {
+            vertex(a, colorA)
+            vertex(b, colorB)
+            vertex(c, colorC)
+        } else {
+            vertex(a, colorA)
+            vertex(c, colorC)
+            vertex(b, colorB)
         }
+    }
+
+    private fun vertex(point: Vec3, color: Int) {
+        positions += point.x
+        positions += point.y
+        positions += point.z
         colors += color
     }
 
@@ -158,7 +170,15 @@ class MeshBuilder {
         }
     }
 
-    fun limb(from: Vec3, to: Vec3, fromRadius: Float, toRadius: Float, color: Int, sides: Int = 5) {
+    fun limb(
+        from: Vec3,
+        to: Vec3,
+        fromRadius: Float,
+        toRadius: Float,
+        color: Int,
+        sides: Int = 5,
+        caps: Boolean = true,
+    ) {
         val axis = normalize(to - from)
         val helper = if (abs(axis.y) < 0.9f) Vec3(0f, 1f, 0f) else Vec3(1f, 0f, 0f)
         val u = normalize(axis cross helper)
@@ -174,8 +194,10 @@ class MeshBuilder {
             val b0 = ring(to, toRadius, index)
             val b1 = ring(to, toRadius, index + 1)
             quad(a0, a1, b1, b0, color, inside)
-            triangle(to, b0, b1, color, inside)
-            triangle(from, a1, a0, color, inside)
+            if (caps) {
+                triangle(to, b0, b1, color, inside)
+                triangle(from, a1, a0, color, inside)
+            }
         }
     }
 

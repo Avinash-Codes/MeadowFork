@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 
 private val trianglePaint = Paint()
 
-actual fun DrawScope.drawTriangles(positions: FloatArray, colors: IntArray) {
+actual fun DrawScope.drawTriangles(positions: FloatArray, colors: IntArray, indices: ShortArray?) {
     drawContext.canvas.nativeCanvas.drawVertices(
         Canvas.VertexMode.TRIANGLES,
         positions.size,
@@ -17,9 +17,9 @@ actual fun DrawScope.drawTriangles(positions: FloatArray, colors: IntArray) {
         0,
         colors,
         0,
-        null,
+        indices,
         0,
-        0,
+        indices?.size ?: 0,
         trianglePaint,
     )
 }

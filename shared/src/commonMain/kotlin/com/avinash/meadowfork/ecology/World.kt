@@ -109,6 +109,7 @@ class Fallen(
     val growthPermille: Int,
     val fate: Fate,
     val tick: Int,
+    val killerId: Int = -1,
 )
 
 class SpeciesDay(val speciesId: String, val count: Int, val births: Int, val deaths: List<Int>)
@@ -194,11 +195,12 @@ class World(val config: WorldConfig, val environment: Environment, val map: Worl
         return if (capacity == 0L) 0 else (volume * 100 / capacity).toInt()
     }
 
-    fun kill(animal: Animal, fate: Fate) {
+    fun kill(animal: Animal, fate: Fate, killerId: Int = -1) {
         if (animal.dead) return
         animal.dead = true
         deaths[animal.species.index][fate.ordinal]++
-        fallen += Fallen(animal.id, animal.species, animal.x, animal.z, animal.growthPermille(day), fate, tick)
+        val growth = animal.growthPermille(day)
+        fallen += Fallen(animal.id, animal.species, animal.x, animal.z, growth, fate, tick, killerId)
     }
 
     fun copy(): World = World(config, environment, map).also { other ->

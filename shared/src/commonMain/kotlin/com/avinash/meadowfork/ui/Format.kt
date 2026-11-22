@@ -1,11 +1,9 @@
 package com.avinash.meadowfork.ui
 
 import com.avinash.meadowfork.ecology.Eco
-import com.avinash.meadowfork.ecology.Environment
 import com.avinash.meadowfork.ecology.Hunt
 import com.avinash.meadowfork.ecology.SpeciesCatalog
 import com.avinash.meadowfork.ecology.Traits
-import com.avinash.meadowfork.ecology.WorldConfig
 
 fun massText(grams: Int): String = when {
     grams >= 1_000_000 -> tenths(grams / 100_000) + " t"
@@ -22,9 +20,6 @@ fun lifespanText(traits: Traits): String {
     return "about ${tenths(years)} model years"
 }
 
-fun foundersText(config: WorldConfig): String =
-    config.founders.joinToString(" · ") { (id, count) -> "$count ${SpeciesCatalog.get(id).plural.lowercase()}" }
-
 fun preyOf(traits: Traits): List<String> = SpeciesCatalog.all.filter { Hunt.everHunts(traits, it) }.map { prey ->
     if (Hunt.canHunt(traits, prey, prey.adultMassGrams)) prey.plural else "young ${prey.plural.lowercase()}"
 }
@@ -34,7 +29,5 @@ fun predatorsOf(traits: Traits): List<String> =
         val adults = Hunt.canHunt(predator, traits, traits.adultMassGrams)
         if (adults) predator.plural else "${predator.plural} (young only)"
     }
-
-fun seasonNames(environment: Environment): List<String> = environment.seasons.map { it.name }
 
 private fun tenths(value: Int): String = if (value % 10 == 0) "${value / 10}" else "${value / 10}.${value % 10}"

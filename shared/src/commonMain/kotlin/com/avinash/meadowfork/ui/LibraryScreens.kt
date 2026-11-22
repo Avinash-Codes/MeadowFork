@@ -5,6 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -27,12 +31,23 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 import com.avinash.meadowfork.ecology.Environments
 import com.avinash.meadowfork.ecology.Preset
 import com.avinash.meadowfork.ecology.Presets
 import com.avinash.meadowfork.ecology.SavedWorld
 import com.avinash.meadowfork.ecology.SpeciesCatalog
 import com.avinash.meadowfork.ecology.WorldConfig
+import com.avinash.meadowfork.ecology.EcoEngine
+import com.avinash.meadowfork.ecology.World
+import com.avinash.meadowfork.scene.OrbitCamera
+import com.avinash.meadowfork.scene.Scene3D
+import com.avinash.meadowfork.scene.Vec3
+import com.avinash.meadowfork.scene.WorldSceneContent
+import com.avinash.meadowfork.scene.WorldScenery
+import com.avinash.meadowfork.scene.WorldView
+import androidx.compose.runtime.remember
 
 @Composable
 fun ScreenScaffold(title: String, subtitle: String, onBack: () -> Unit, content: @Composable () -> Unit) {
@@ -58,27 +73,32 @@ fun ScreenScaffold(title: String, subtitle: String, onBack: () -> Unit, content:
     }
 }
 
-@Composable
-fun EnvironmentBanner(environmentId: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val savanna = environmentId == SpeciesCatalog.SAVANNA
-    val colors = if (savanna) {
-        listOf(Color(0xFFF7D98B), Color(0xFFE2A552))
-    } else {
-        listOf(Color(0xFFBFE3B0), Color(0xFF6FAE74))
-    }
-    Box(modifier.clip(CardShape).background(Brush.linearGradient(colors))) { content() }
+private class StillWorld(override val world: World) : WorldView {
+    override val tickFraction: Float = 0f
+    override val selectedId: Int? = null
+
+    override fun advance(seconds: Float) = Unit
+
+    override fun select(id: Int?) = Unit
 }
 
 @Composable
-fun SpeciesStrip(config: WorldConfig, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((id, count) in config.founders) {
-            val traits = SpeciesCatalog.find(id) ?: continue
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                SpeciesPortrait(traits, Modifier.size(54.dp))
-                Text("$count", style = MaterialTheme.typography.labelLarge)
-            }
-        }
+fun HabitatPreview(config: WorldConfig, modifier: Modifier = Modifier, distance: Float = 20f) {
+    val environment = Environments.get(config.environmentId)
+    val content = remember(config) { WorldSceneContent(StillWorld(EcoEngine.create(config))) }
+    val camera = remember(config, distance) {
+        OrbitCamera(homeDistance = distance, homeTarget = Vec3(0f, -1f, 0f), homePitch = 0.62f, homeYaw = 0.75f)
+    }
+    val look = WorldScenery.look(environment.id)
+    Box(modifier.background(Brush.verticalGradient(listOf(Color(look.skyTop), Color(look.skyHorizon))))) {
+        Scene3D(
+            content = content,
+            camera = camera,
+            description = "Preview of the ${environment.name}",
+            modifier = Modifier.matchParentSize(),
+            interactive = false,
+            still = true,
+        )
     }
 }
 
@@ -102,16 +122,15 @@ private fun PresetCard(preset: Preset, onOpen: () -> Unit) {
             .fillMaxWidth()
             .clip(CardShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .clickable(role = Role.Button, onClick = onOpen),
+            .clickable(role = Role.Button, onClickLabel = "Open ${preset.title}", onClick = onOpen),
     ) {
-        EnvironmentBanner(environment.id, Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tag(environment.name, Tone.Ink)
-                Text(preset.title, style = MaterialTheme.typography.titleLarge, color = Tone.Ink)
-                SpeciesStrip(preset.config)
-            }
+        Box {
+            HabitatPreview(preset.config, Modifier.fillMaxWidth().height(170.dp))
+            Tag(environment.name, Tone.Ink, Modifier.padding(12.dp), filled = true)
         }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(preset.title, style = MaterialTheme.typography.titleLarge)
+            FounderLine(preset.config.founders)
             Text(preset.blurb, style = MaterialTheme.typography.bodyMedium)
             Text(
                 preset.question,
@@ -119,6 +138,28 @@ private fun PresetCard(preset: Preset, onOpen: () -> Unit) {
                 fontStyle = FontStyle.Italic,
                 color = Tone.Leaf,
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FounderLine(counts: List<Pair<String, Int>>, modifier: Modifier = Modifier) {
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for ((id, count) in counts) {
+            val traits = SpeciesCatalog.find(id) ?: continue
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(Tone.of(id)))
+                Text(
+                    "$count ${if (count == 1) traits.name.lowercase() else traits.plural.lowercase()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -224,44 +265,67 @@ fun SavedScreen(
                     )
                 }
             }
-            for (save in saves) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(CardShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable(role = Role.Button) { onLoad(save) }
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(save.name, style = MaterialTheme.typography.titleMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Tag("Day ${save.day}", Tone.Sun)
-                            Tag(Environments.get(save.config.environmentId).name, Tone.Leaf)
-                        }
-                        Text(
-                            foundersText(save.config),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (save.needsCatalogWarning) {
-                            Text(
-                                "Saved with an older species catalog, so it may replay differently.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Tone.Clay,
-                            )
-                        }
-                    }
-                    RoundButton(
-                        GlyphKind.Trash,
-                        "Delete ${save.name}",
-                        onClick = { onDelete(save) },
-                        background = Color.Transparent,
-                        tint = Tone.Clay,
+            for (save in saves) SavedCard(save, onLoad = { onLoad(save) }, onDelete = { onDelete(save) })
+        }
+    }
+}
+
+@OptIn(ExperimentalTime::class)
+@Composable
+private fun SavedCard(save: SavedWorld, onLoad: () -> Unit, onDelete: () -> Unit) {
+    val environment = Environments.get(save.config.environmentId)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable(role = Role.Button, onClickLabel = "Open ${save.name}", onClick = onLoad),
+    ) {
+        Box {
+            HabitatPreview(save.config, Modifier.fillMaxWidth().height(120.dp), distance = 22f)
+            Tag("Day ${save.day}", Tone.Ink, Modifier.padding(12.dp), filled = true)
+        }
+        Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(save.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "${environment.name} · seed ${save.config.seed}" +
+                        savedAgo(save.savedAtMillis, Clock.System.now().toEpochMilliseconds()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (save.counts.isEmpty()) {
+                    Text("Started with", style = MaterialTheme.typography.labelSmall, color = Tone.Muted)
+                    FounderLine(save.config.founders)
+                } else {
+                    FounderLine(save.counts)
+                }
+                if (save.needsCatalogWarning) {
+                    Text(
+                        "Saved with an older species catalog, so it may replay differently.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Tone.Clay,
                     )
                 }
             }
+            RoundButton(
+                GlyphKind.Trash,
+                "Delete ${save.name}",
+                onClick = onDelete,
+                background = Color.Transparent,
+                tint = Tone.Clay,
+            )
         }
+    }
+}
+
+private fun savedAgo(savedAt: Long, now: Long): String {
+    if (savedAt <= 0L || now < savedAt) return ""
+    val minutes = (now - savedAt) / 60_000
+    return when {
+        minutes < 1 -> " · saved just now"
+        minutes < 60 -> " · saved $minutes min ago"
+        minutes < 60 * 24 -> " · saved ${minutes / 60} h ago"
+        else -> " · saved ${minutes / (60 * 24)} days ago"
     }
 }

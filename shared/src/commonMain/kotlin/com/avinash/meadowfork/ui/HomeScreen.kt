@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,7 +47,7 @@ fun HomeScreen(
 ) {
     val demo = remember { SandboxSession(Presets.all.first().config) }
     val content = remember { WorldSceneContent(demo) }
-    val camera = remember { OrbitCamera(homeDistance = 27f, homeTarget = Vec3(0f, -3f, 0f), homePitch = 0.5f) }
+    val camera = remember { OrbitCamera(homeDistance = 21f, homeTarget = Vec3(0f, -2.2f, 0f), homePitch = 0.52f) }
     Box(Modifier.fillMaxSize().background(Tone.Ink)) {
         Scene3D(
             content = content,
@@ -57,10 +60,10 @@ fun HomeScreen(
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Tone.Ink.copy(alpha = 0.78f),
-                    0.32f to Color.Transparent,
-                    0.55f to Color.Transparent,
-                    1f to Tone.Ink.copy(alpha = 0.92f),
+                    0f to Tone.Ink.copy(alpha = 0.72f),
+                    0.28f to Color.Transparent,
+                    0.62f to Color.Transparent,
+                    1f to Tone.Ink.copy(alpha = 0.9f),
                 ),
             ),
         )
@@ -74,9 +77,9 @@ fun HomeScreen(
             )
             Text(
                 "Choose a habitat, release its wildlife and watch what unfolds. Then change one thing and compare.",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.86f),
-                modifier = Modifier.padding(top = 10.dp),
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
         Column(
@@ -86,32 +89,54 @@ fun HomeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            val live = demo.live
+            GlassPanel(shape = PillShape, color = Tone.GlassSoft) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(Tone.Fern))
+                    Text(
+                        "Live · ${demo.config.name} · day ${live.day}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.9f),
+                    )
+                }
+            }
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(CardShape)
-                    .background(Brush.horizontalGradient(listOf(Tone.Sun, lerp(Tone.Sun, Tone.Clay, 0.45f))))
-                    .clickable(role = Role.Button, onClick = onCreate)
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .height(60.dp)
+                    .clip(PillShape)
+                    .background(Brush.horizontalGradient(listOf(Tone.Sun, lerp(Tone.Sun, Tone.Clay, 0.4f))))
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "Pick a habitat, its animals and the conditions",
+                        onClick = onCreate,
+                    )
+                    .padding(horizontal = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Create ecosystem", style = MaterialTheme.typography.titleLarge, color = Tone.Ink)
-                    Text(
-                        "Pick a habitat, its animals and the conditions",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Tone.Ink.copy(alpha = 0.8f),
-                    )
-                }
-                Glyph(GlyphKind.Next, Tone.Ink, size = 26.dp)
+                Text(
+                    "Create an ecosystem",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Tone.Ink,
+                )
+                Glyph(GlyphKind.Next, Tone.Ink, size = 22.dp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HomeTile(GlyphKind.Paw, "Presets", "Ready-made worlds", onPresets, Modifier.weight(1f))
+                HomeTile(GlyphKind.Paw, "Presets", "Ready-made", onPresets, Modifier.weight(1f))
                 HomeTile(GlyphKind.Fork, "Guided", "Experiments", onGuided, Modifier.weight(1f))
                 HomeTile(
                     GlyphKind.Save,
-                    "My worlds",
-                    if (savedCount == 0) "None saved yet" else "$savedCount saved",
+                    "Saved",
+                    when (savedCount) {
+                        0 -> "None yet"
+                        1 -> "1 world"
+                        else -> "$savedCount worlds"
+                    },
                     onSaved,
                     Modifier.weight(1f),
                 )
@@ -135,15 +160,23 @@ fun HomeScreen(
 
 @Composable
 private fun HomeTile(glyph: GlyphKind, title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier) {
-    GlassPanel(modifier.clip(CardShape).clickable(role = Role.Button, onClick = onClick), shape = CardShape) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Glyph(glyph, Tone.Sun, size = 22.dp)
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    GlassPanel(
+        modifier.clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+    ) {
+        Column(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Glyph(glyph, Tone.Sun, size = 16.dp)
+                Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.7f),
-                maxLines = 1,
+                maxLines = 2,
             )
         }
     }

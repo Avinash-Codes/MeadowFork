@@ -50,8 +50,6 @@ import com.avinash.meadowfork.ecology.Environments
 import com.avinash.meadowfork.ecology.SpeciesCatalog
 import com.avinash.meadowfork.ecology.Traits
 import com.avinash.meadowfork.ecology.WorldConfig
-import com.avinash.meadowfork.scene.AnimalModels
-import com.avinash.meadowfork.scene.ModelPreview
 import kotlin.math.roundToInt
 
 private val stepTitles = listOf("Environment", "Wildlife", "Conditions")
@@ -230,6 +228,14 @@ fun BuilderScreen(onBack: () -> Unit, onStart: (WorldConfig) -> Unit) {
 
 @Composable
 private fun EnvironmentCard(environment: Environment, selected: Boolean, onClick: () -> Unit) {
+    val preview = remember(environment.id) {
+        WorldConfig(
+            name = environment.name,
+            environmentId = environment.id,
+            seed = 7L,
+            founders = environment.nativeSpecies.map { it to (suggestedCounts[it] ?: 6) },
+        )
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -238,35 +244,25 @@ private fun EnvironmentCard(environment: Environment, selected: Boolean, onClick
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(role = Role.RadioButton, onClick = onClick),
     ) {
-        EnvironmentBanner(environment.id, Modifier.fillMaxWidth().height(132.dp)) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-                for (id in environment.nativeSpecies) {
-                    ModelPreview(
-                        AnimalModels.forSpecies(id),
-                        Modifier.weight(1f).fillMaxSize(),
-                        spin = false,
-                        turn = 0.9f,
-                    )
-                }
-            }
+        Box {
+            HabitatPreview(preview, Modifier.fillMaxWidth().height(170.dp))
+            if (selected) Tag("Selected", Tone.Leaf, Modifier.padding(12.dp), filled = true)
         }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(environment.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (selected) Tag("Selected", Tone.Leaf, filled = true)
-            }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(environment.name, style = MaterialTheme.typography.titleLarge)
             Text(environment.tagline, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                environment.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             val temperatures = environment.seasons.map { it.meanTempC }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Tag("${temperatures.min()}–${temperatures.max()}°C", Tone.Sun)
                 Tag("${environment.waterBodies.size} waters", Tone.Sky)
                 Tag("${environment.woodlandPercent}% wooded", Tone.Leaf)
             }
+            Text(
+                "Native wildlife: " +
+                    environment.nativeSpecies.mapNotNull { SpeciesCatalog.find(it)?.name }.joinToString(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

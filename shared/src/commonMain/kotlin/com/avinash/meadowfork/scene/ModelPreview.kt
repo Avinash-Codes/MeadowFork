@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 
 @Composable
 fun ModelPreview(model: AnimalModel, modifier: Modifier = Modifier, spin: Boolean = true, turn: Float = 0.7f) {
@@ -16,7 +17,7 @@ fun ModelPreview(model: AnimalModel, modifier: Modifier = Modifier, spin: Boolea
     val painter = remember { AnimalPainter() }
     val camera = remember(model) {
         OrbitCamera(
-            homeDistance = model.shadowRadius * 2.7f + model.centerHeight * 2.4f,
+            homeDistance = model.shadowRadius * 2.2f + model.centerHeight * 2.1f,
             homeTarget = Vec3(0f, model.centerHeight * 1.1f, 0f),
             homePitch = 0.3f,
         )
@@ -33,7 +34,7 @@ fun ModelPreview(model: AnimalModel, modifier: Modifier = Modifier, spin: Boolea
             }
         }
     }
-    Canvas(modifier) {
+    Canvas(modifier.clipToBounds()) {
         camera.yaw = turn + clock * 0.45f
         renderer.begin(camera.frame(size.width, size.height), fogStart = 1000f, fogEnd = 2000f)
         painter.begin()
@@ -47,11 +48,9 @@ fun ModelPreview(model: AnimalModel, modifier: Modifier = Modifier, spin: Boolea
             headingX = 0f,
             headingZ = 1f,
             gait = 0f,
-            stridePhase = 0f,
             headDown = 0f,
         )
         painter.draw(renderer, pose, clock, false, null)
-        renderer.shadows.draw(this)
-        renderer.objects.draw(this)
+        renderer.drawAll(this)
     }
 }

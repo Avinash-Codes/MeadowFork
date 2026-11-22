@@ -16,7 +16,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 enum class GlyphKind {
-    Back, Play, Pause, Plus, Minus, Chart, Drop, Fork, More, Close, Leaf, Paw, Book, Save, Dice, Trash, Sun, Next
+    Back, Play, Pause, Plus, Minus, Chart, Drop, Fork, More, Close, Leaf, Paw, Book, Save, Dice, Trash, Sun, Next,
+    Down, Up, Locate, Frame,
 }
 
 @Composable
@@ -30,6 +31,23 @@ fun Glyph(kind: GlyphKind, tint: Color, modifier: Modifier = Modifier, size: Dp 
         when (kind) {
             GlyphKind.Back -> polyline(tint, stroke, s, 0.62f to 0.2f, 0.32f to 0.5f, 0.62f to 0.8f)
             GlyphKind.Next -> polyline(tint, stroke, s, 0.38f to 0.2f, 0.68f to 0.5f, 0.38f to 0.8f)
+            GlyphKind.Down -> polyline(tint, stroke, s, 0.22f to 0.38f, 0.5f to 0.66f, 0.78f to 0.38f)
+            GlyphKind.Up -> polyline(tint, stroke, s, 0.22f to 0.62f, 0.5f to 0.34f, 0.78f to 0.62f)
+            GlyphKind.Locate -> {
+                drawCircle(tint, 0.27f * s, Offset(0.5f * s, 0.5f * s), style = stroke)
+                dot(0.5f, 0.5f, 0.08f)
+                line(0.5f, 0.06f, 0.5f, 0.2f)
+                line(0.5f, 0.8f, 0.5f, 0.94f)
+                line(0.06f, 0.5f, 0.2f, 0.5f)
+                line(0.8f, 0.5f, 0.94f, 0.5f)
+            }
+            GlyphKind.Frame -> {
+                polyline(tint, stroke, s, 0.14f to 0.36f, 0.14f to 0.14f, 0.36f to 0.14f)
+                polyline(tint, stroke, s, 0.64f to 0.14f, 0.86f to 0.14f, 0.86f to 0.36f)
+                polyline(tint, stroke, s, 0.86f to 0.64f, 0.86f to 0.86f, 0.64f to 0.86f)
+                polyline(tint, stroke, s, 0.36f to 0.86f, 0.14f to 0.86f, 0.14f to 0.64f)
+                dot(0.5f, 0.5f, 0.1f)
+            }
             GlyphKind.Play -> drawPath(
                 Path().apply {
                     moveTo(0.28f * s, 0.16f * s)

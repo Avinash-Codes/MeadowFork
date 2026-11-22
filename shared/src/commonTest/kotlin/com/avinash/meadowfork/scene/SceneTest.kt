@@ -1,5 +1,7 @@
 package com.avinash.meadowfork.scene
 
+import com.avinash.meadowfork.ecology.EcoEngine
+import com.avinash.meadowfork.ecology.Presets
 import com.avinash.meadowfork.experiment.Branch
 import com.avinash.meadowfork.experiment.forkMeadow
 import com.avinash.meadowfork.simulation.Animal
@@ -71,5 +73,70 @@ class SceneTest {
             val c = Vec3(p[o + 6], p[o + 7], p[o + 8])
             assertTrue(((b - a) cross (c - a)) dot (a - center) >= 0f)
         }
+    }
+
+    @Test
+    fun cameraPanStaysInsideBoundsAndTransitionsSettle() {
+        val camera = OrbitCamera(homeDistance = 24f, homeTarget = Vec3(0f, 0f, 0f), bounds = 12f, minDistance = 5f)
+        camera.frame(1000f, 2000f)
+        repeat(200) { camera.pan(400f, -300f) }
+        assertTrue(abs(camera.target.x) <= 12f && abs(camera.target.z) <= 12f)
+        camera.flyTo(Vec3(3f, 0f, -2f), 8f, 0.5f)
+        repeat(240) { camera.update(1f / 60f) }
+        assertEquals(3f, camera.target.x, 0.05f)
+        assertEquals(-2f, camera.target.z, 0.05f)
+        assertEquals(8f, camera.distance, 0.06f)
+        assertEquals(0.5f, camera.pitch, 0.01f)
+        camera.orbit(2f, 0f)
+        camera.reset()
+        repeat(300) { camera.update(1f / 60f) }
+        assertEquals(24f, camera.distance, 0.06f)
+        assertEquals(OrbitCamera.DEFAULT_YAW, camera.yaw, 0.01f)
+        camera.zoom(100f)
+        assertEquals(5f, camera.distance)
+    }
+
+    @Test
+    fun terrainSurfaceIsValidAndAnimalsStandOnIt() {
+        val world = EcoEngine.create(Presets.all.first().config)
+        val terrain = WorldTerrain(world.map)
+        terrain.recolor(world)
+        val surface = terrain.surface
+        val vertices = surface.vertexCount
+        assertTrue(surface.indices.all { it in 0 until vertices })
+        assertEquals(0, surface.indices.size % 3)
+        for (vertex in 0 until vertices step 7) {
+            val x = surface.positions[vertex * 3]
+            val z = surface.positions[vertex * 3 + 2]
+            assertEquals(WorldScenery.height(world.map, x, z), surface.positions[vertex * 3 + 1], 1e-4f)
+            assertEquals(0xFF, surface.colors[vertex] ushr 24)
+        }
+    }
+
+    @Test
+    fun terrainColourChangesSmoothlyBetweenNeighbours() {
+        val world = EcoEngine.create(Presets.all.first().config)
+        val surface = WorldTerrain(world.map).also { it.recolor(world) }.surface
+        val columns = kotlin.math.sqrt(surface.vertexCount.toFloat()).toInt()
+        var largest = 0
+        for (row in 0 until columns) {
+            for (column in 0 until columns - 1) {
+                val a = surface.colors[row * columns + column]
+                val b = surface.colors[row * columns + column + 1]
+                for (shift in listOf(16, 8, 0)) {
+                    largest = maxOf(largest, abs(((a shr shift) and 255) - ((b shr shift) and 255)))
+                }
+            }
+        }
+        assertTrue(largest < 90, "largest neighbour step $largest")
+    }
+
+    @Test
+    fun aNewSpringForestIsNotDrawnUnderSnow() {
+        val forest = Presets.all.first { it.id == "forest-classic" }.config
+        assertEquals(0f, WorldScenery.snowAmount(EcoEngine.create(forest)))
+        val winter = EcoEngine.create(forest.copy(startSeason = 3))
+        EcoEngine.run(winter, 6 * 24)
+        assertTrue(WorldScenery.snowAmount(winter) > 0f)
     }
 }

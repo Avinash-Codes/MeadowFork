@@ -9,8 +9,6 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 object AnimalMotion {
-    private const val STRIDES_PER_DAY = 6f
-
     fun poses(from: Snapshot, to: Snapshot?, fraction: Float): List<AnimalPose> {
         val t = if (to == null) 0f else fraction.coerceIn(0f, 1f)
         val next = to?.world?.let { (it.sheep + it.wolves).associateBy(Animal::id) }.orEmpty()
@@ -52,7 +50,6 @@ object AnimalMotion {
                 headingX = if (moved) endX - startX else 0f,
                 headingZ = if (moved) endZ - startZ else 0f,
                 gait = if (walking) (if (hunting) 2f else 1f) else 0f,
-                stridePhase = progress * PI.toFloat() * STRIDES_PER_DAY,
                 headDown = maxOf(
                     if (grazedBefore) 1f - smooth(t / 0.18f) else 0f,
                     if (grazesNext) smooth((t - 0.66f) / 0.2f) else 0f,
@@ -79,7 +76,6 @@ object AnimalMotion {
                     headingX = 0f,
                     headingZ = 0f,
                     gait = 0f,
-                    stridePhase = 0f,
                     headDown = 0f,
                     scale = 0.3f + 0.7f * smooth((t - 0.3f) / 0.7f),
                     alpha = appear,

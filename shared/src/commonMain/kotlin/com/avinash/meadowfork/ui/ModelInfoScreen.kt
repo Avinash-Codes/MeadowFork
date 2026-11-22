@@ -33,7 +33,9 @@ private val modelSections = listOf(
             "Seasons and life histories are compressed: one model year lasts ${Eco.YEAR_DAYS} days, and pregnancy, " +
                 "growing up and lifespan are scaled by the same factor. This lets several generations fit in a lesson.",
             "Because animals still eat a daily ration, prey renew about nine times faster relative to what predators " +
-                "eat than in nature. That is what lets a few dozen animals stand in for herds of hundreds.",
+                "eat than in nature. That is what lets a few dozen animals stand in for herds of hundreds, and it " +
+                "also makes populations swing faster and harder than real ones. Read results as directions, " +
+                "such as more zebras without lions, never as rates or dates.",
             "Space is compressed too. The world is a 24 by 24 grid, and each cell holds roughly the plant matter " +
                 "of a ten-metre square of grassland.",
         ),
