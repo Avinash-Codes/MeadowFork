@@ -10,6 +10,7 @@ object Eco {
     const val MAX_ANIMALS = 400
     const val FALLEN_TICKS = 4
     const val MIN_DRINKABLE = 50_000
+    const val RULES = 2
 }
 
 enum class Activity(val label: String) {
@@ -44,6 +45,7 @@ data class WorldConfig(
     val vegetationPercent: Int = 100,
     val waterPercent: Int = 100,
     val startSeason: Int = 0,
+    val rules: Int = Eco.RULES,
 )
 
 class Animal(
@@ -67,6 +69,7 @@ class Animal(
     var revealedTick = -100
     var prevX = x
     var prevZ = z
+    var sprinted = false
     var dead = false
 
     val female: Boolean get() = id % 2 == 0
@@ -96,6 +99,7 @@ class Animal(
             it.revealedTick = revealedTick
             it.prevX = prevX
             it.prevZ = prevZ
+            it.sprinted = sprinted
         }
 }
 
@@ -112,7 +116,14 @@ class Fallen(
     val killerId: Int = -1,
 )
 
-class SpeciesDay(val speciesId: String, val count: Int, val births: Int, val deaths: List<Int>)
+class SpeciesDay(
+    val speciesId: String,
+    val count: Int,
+    val births: Int,
+    val deaths: List<Int>,
+    val introduced: Int = 0,
+    val removed: Int = 0,
+)
 
 class DayRecord(
     val day: Int,
@@ -120,6 +131,8 @@ class DayRecord(
     val grassPercent: Int,
     val browsePercent: Int,
     val waterPercent: Int,
+    val grassKilograms: Int,
+    val waterCubicMetres: Int,
     val temperatureC: Int,
     val rainMm: Int,
     val moisturePercent: Int,
@@ -154,7 +167,10 @@ class World(val config: WorldConfig, val environment: Environment, val map: Worl
     val history = ArrayList<DayRecord>()
     val events = ArrayList<EcoEvent>()
     val log = ArrayList<TimedIntervention>()
+    val founded = IntArray(SpeciesCatalog.all.size)
     val births = IntArray(SpeciesCatalog.all.size)
+    val introduced = IntArray(SpeciesCatalog.all.size)
+    val removed = IntArray(SpeciesCatalog.all.size)
     val deaths = Array(SpeciesCatalog.all.size) { IntArray(Fate.entries.size) }
     val kills = Array(SpeciesCatalog.all.size) { IntArray(SpeciesCatalog.all.size) }
     val everPresent = BooleanArray(SpeciesCatalog.all.size)
@@ -182,6 +198,10 @@ class World(val config: WorldConfig, val environment: Environment, val map: Worl
     }
 
     fun grassPercent(): Int = percentOf(grass) { grassCapacity(it) }
+
+    fun grassKilograms(): Int = (grass.sumOf { it.toLong() } / 1000).toInt()
+
+    fun waterCubicMetres(): Int = (waterVolume.sumOf { it.toLong() } / 1_000_000).toInt()
 
     fun browsePercent(): Int = percentOf(browse) { browseCapacity(it) }
 
@@ -220,10 +240,14 @@ class World(val config: WorldConfig, val environment: Environment, val map: Worl
         waterVolume.copyInto(other.waterVolume)
         waterDry.copyInto(other.waterDry)
         carcasses.forEach { other.carcasses += Carcass(it.x, it.z, it.grams, it.speciesIndex) }
+        other.fallen += fallen
         other.history += history
         other.events += events
         other.log += log
+        founded.copyInto(other.founded)
         births.copyInto(other.births)
+        introduced.copyInto(other.introduced)
+        removed.copyInto(other.removed)
         for (index in deaths.indices) {
             deaths[index].copyInto(other.deaths[index])
             kills[index].copyInto(other.kills[index])

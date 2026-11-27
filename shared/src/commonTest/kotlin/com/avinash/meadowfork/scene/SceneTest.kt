@@ -139,4 +139,59 @@ class SceneTest {
         EcoEngine.run(winter, 6 * 24)
         assertTrue(WorldScenery.snowAmount(winter) > 0f)
     }
+
+    @Test
+    fun overlappingAnimalsAreDrawnApartWithinABoundAndTheWorldIsUntouched() {
+        val world = EcoEngine.create(Presets.all.first().config)
+        val content = WorldSceneContent(object : WorldView {
+            override val world = world
+            override val tickFraction = 0f
+            override val selectedId: Int? = null
+            override fun advance(seconds: Float) = Unit
+            override fun select(id: Int?) = Unit
+        })
+        val before = world.stateHash()
+        val zebra = AnimalModels.forSpecies("zebra")
+        val stack = List(4) { index ->
+            AnimalPose(index, zebra, index, 1f, 0f, 1f, 0f, 0f, 0f, 0f, scale = WorldSceneContent.ANIMAL_SCALE)
+        }
+        var drawn = stack
+        repeat(120) { drawn = content.spread(world, stack, 1f / 60f) }
+        for (pose in drawn) {
+            val dx = pose.x - 1f
+            val dz = pose.z - 1f
+            assertTrue(kotlin.math.sqrt(dx * dx + dz * dz) <= 0.8001f)
+        }
+        val closest = drawn.indices.flatMap { a -> drawn.indices.filter { it > a }.map { a to it } }.minOf { (a, b) ->
+            val dx = drawn[a].x - drawn[b].x
+            val dz = drawn[a].z - drawn[b].z
+            kotlin.math.sqrt(dx * dx + dz * dz)
+        }
+        assertTrue(closest > 0.3f, "closest $closest")
+        assertEquals(before, world.stateHash())
+    }
+
+    @Test
+    fun grazersReachTheGrassAndEachSpeciesRestsInItsOwnWay() {
+        for (id in listOf("zebra", "gazelle", "deer", "sheep", "rabbit")) {
+            val model = AnimalModels.forSpecies(id)
+            val head = model.parts.first { it.kind == PartKind.Head }
+            val c = kotlin.math.cos(model.headPitch)
+            val s = kotlin.math.sin(model.headPitch)
+            var lowest = Float.MAX_VALUE
+            val p = head.mesh.positions
+            for (i in p.indices step 3) {
+                lowest = minOf(lowest, head.pivotY + c * (p[i + 1] - head.pivotY) - s * (p[i + 2] - head.pivotZ))
+            }
+            assertTrue(lowest < 0.22f, "$id head stops at $lowest")
+        }
+        val styles = listOf("lion", "wolf", "fox", "zebra", "elephant", "gazelle", "deer", "sheep", "rabbit")
+            .associateWith { AnimalModels.forSpecies(it).rest }
+        assertEquals(RestStyle.Sphinx, styles["lion"])
+        assertEquals(RestStyle.Sphinx, styles["wolf"])
+        assertEquals(RestStyle.Sphinx, styles["fox"])
+        assertEquals(RestStyle.Stand, styles["zebra"])
+        assertEquals(RestStyle.Stand, styles["elephant"])
+        for (id in listOf("gazelle", "deer", "sheep", "rabbit")) assertEquals(RestStyle.Lie, styles[id])
+    }
 }

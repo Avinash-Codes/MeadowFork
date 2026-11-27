@@ -32,7 +32,7 @@ class BiomeLook(
     val snow: Int = opaque(0xEEF2F4),
 )
 
-class Props(val solid: StaticGeometry, val decals: StaticGeometry)
+class Props(val solid: StaticGeometry, val decals: StaticGeometry, val obstacles: FloatArray)
 
 object WorldScenery {
     const val BORDER = 2
@@ -193,6 +193,12 @@ object WorldScenery {
         val solid = MeshBuilder()
         val decals = MeshBuilder()
         val sun = look.light.direction
+        val obstacles = ArrayList<Float>()
+        fun blocker(at: Vec3, radius: Float) {
+            obstacles += at.x
+            obstacles += at.z
+            obstacles += radius
+        }
         fun shadow(at: Vec3, radius: Float, lift: Float) {
             val dx = -sun.x / sun.y * lift * 0.55f
             val dz = -sun.z / sun.y * lift * 0.55f
@@ -213,45 +219,60 @@ object WorldScenery {
                     savannaBiome && chance < 0.3f -> {
                         acacia(solid, base, size * 1.15f, random, canopy)
                         shadow(base, size * 1.15f, size * 1.4f)
+                        blocker(base, size * 0.14f)
                     }
                     savannaBiome && chance < 0.52f -> {
                         shrub(solid, base, size * 0.45f, random, opaque(0x7D8F3E))
                         shadow(base, size * 0.45f, 0.4f)
+                        blocker(base, size * 0.45f)
                     }
                     savannaBiome -> Unit
-                    chance < 0.5f -> {
-                        if (conifers) conifer(solid, base, size, random) else broadleaf(
-                            solid,
-                            base,
-                            size,
-                            random,
-                            season,
-                        )
+                    chance < 0.38f -> {
+                        if (conifers) {
+                            conifer(solid, base, size, random)
+                        } else {
+                            broadleaf(solid, base, size, random, season)
+                        }
                         shadow(base, size * 0.75f, size * 1.6f)
+                        blocker(base, size * 0.13f)
                     }
-                    chance < 0.66f -> {
+                    chance < 0.56f -> {
                         shrub(solid, base, size * 0.38f, random, opaque(0x3F8A3A))
                         shadow(base, size * 0.38f, 0.35f)
+                        blocker(base, size * 0.38f)
                     }
-                    chance < 0.71f -> log(solid, base, size, random)
-                    chance < 0.75f -> rock(solid, base, size * 0.32f, random, look.rock)
+                    chance < 0.62f -> log(solid, base, size, random)
+                    chance < 0.66f -> {
+                        rock(solid, base, size * 0.32f, random, look.rock)
+                        blocker(base, size * 0.32f)
+                    }
                 }
                 Habitat.Grassland -> when {
                     savannaBiome && chance < 0.012f -> {
                         acacia(solid, base, size * 1.2f, random, canopy)
                         shadow(base, size * 1.2f, size * 1.4f)
+                        blocker(base, size * 0.15f)
                     }
                     chance < 0.03f -> {
                         shrub(solid, base, size * 0.35f, random, opaque(if (savannaBiome) 0x8A9440 else 0x4F9B3F))
                         shadow(base, size * 0.35f, 0.3f)
+                        blocker(base, size * 0.35f)
                     }
-                    chance < 0.04f -> rock(solid, base, size * 0.28f, random, look.rock)
-                    savannaBiome && chance < 0.05f -> termiteMound(solid, base, size)
+                    chance < 0.04f -> {
+                        rock(solid, base, size * 0.28f, random, look.rock)
+                        blocker(base, size * 0.28f)
+                    }
+                    savannaBiome && chance < 0.05f -> {
+                        termiteMound(solid, base, size)
+                        blocker(base, size * 0.22f)
+                    }
                 }
                 Habitat.Bare -> if (chance < 0.6f) {
                     repeat(1 + random.nextInt(3)) {
                         val spot = base + Vec3(random.nextFloat() * 0.6f - 0.3f, 0f, random.nextFloat() * 0.6f - 0.3f)
-                        rock(solid, spot, size * (0.25f + random.nextFloat() * 0.3f), random, look.rock)
+                        val boulder = size * (0.25f + random.nextFloat() * 0.3f)
+                        rock(solid, spot, boulder, random, look.rock)
+                        blocker(spot, boulder)
                     }
                 }
                 Habitat.Water -> Unit
@@ -288,7 +309,7 @@ object WorldScenery {
                 reeds(solid, Vec3(x, height(map, x, z), z), random, savannaBiome)
             }
         }
-        return Props(bakeStatic(solid.build(), look.light), bakeFlat(decals.build()))
+        return Props(bakeStatic(solid.build(), look.light), bakeFlat(decals.build()), obstacles.toFloatArray())
     }
 
     fun waterMesh(seed: Int): Mesh = MeshBuilder().apply {

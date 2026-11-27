@@ -61,6 +61,7 @@ fun LessonScreen(onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
             insetTop = headerHeight.toFloat(),
             insetBottom = panelHeight.toFloat(),
+            reducedMotion = reducedMotion,
         )
         Column(
             Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }.statusBarsPadding()

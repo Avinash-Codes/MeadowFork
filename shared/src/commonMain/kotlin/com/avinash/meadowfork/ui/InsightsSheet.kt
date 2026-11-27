@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -74,7 +75,7 @@ fun InsightsContent(session: SandboxSession, modifier: Modifier = Modifier) {
         SectionLabel("Species health")
         for (traits in present) SpeciesHealth(session, traits)
 
-        SectionLabel("Grass, browse and water · % of capacity")
+        SectionLabel("Grass, browse and water · % full")
         TrendChart(
             series = listOf(
                 Series("Grass", Tone.Fern, world.history.map { it.grassPercent }),
@@ -90,6 +91,12 @@ fun InsightsContent(session: SandboxSession, modifier: Modifier = Modifier) {
             LegendDot("Browse", Tone.Moss, "${world.browsePercent()}%")
             LegendDot("Water", Tone.Sky, "${world.waterPercent()}%")
         }
+        Text(
+            "Grass and browse are measured against what the land can grow now, water against the waterholes' " +
+                "normal size. What-if comparisons use tonnes and cubic metres instead.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         val hunts = SpeciesCatalog.all.flatMap { predator ->
             SpeciesCatalog.all.filter { world.kills[predator.index][it.index] > 0 }
@@ -160,7 +167,9 @@ private fun SpeciesHealth(session: SandboxSession, traits: Traits) {
         }
         if (open && totals != null) {
             Text(
-                "${totals.births} born · ${totals.totalDeaths} died since day 0",
+                "${totals.births} born · ${totals.totalDeaths} died" +
+                    (if (totals.introduced > 0) " · ${totals.introduced} introduced" else "") +
+                    (if (totals.removed > 0) " · ${totals.removed} removed" else "") + " since day 0",
                 style = MaterialTheme.typography.bodySmall,
             )
             val causes = Fate.entries.filter { totals.deaths(it) > 0 }
@@ -201,11 +210,11 @@ private fun EventLine(day: Int, text: String, color: Color) {
     }
 }
 
-private val resourceMetrics = listOf("grass" to "Grass", "water" to "Water")
+private val resourceMetrics = listOf("grass" to "Grass (t)", "water" to "Water (m³)")
 
 private fun DayRecord.metric(key: String): Int = when (key) {
-    "grass" -> grassPercent
-    "water" -> waterPercent
+    "grass" -> grassKilograms / 1000
+    "water" -> waterCubicMetres
     else -> count(key)
 }
 
@@ -216,8 +225,8 @@ private fun Comparison(session: SandboxSession) {
     val changed = session.alternate ?: return
     val original = session.primary
     val forkDay = session.forkDay
-    val before = Insights.totals(original, forkDay)
-    val after = Insights.totals(changed, forkDay)
+    val before = Insights.totals(original, forkDay, session.forkBaseline)
+    val after = Insights.totals(changed, forkDay, session.forkBaseline)
     val species = (before.species + after.species).map { it.traits }.distinct()
     var metric by remember { mutableStateOf(species.firstOrNull()?.id ?: "grass") }
     val elapsed = today - forkDay
@@ -241,10 +250,22 @@ private fun Comparison(session: SandboxSession) {
         }
         val largest = species.maxOfOrNull { maxOf(before.of(it.id)?.end ?: 0, after.of(it.id)?.end ?: 0) } ?: 1
         for (traits in species) {
-            DifferenceRow(traits.plural, before.of(traits.id)?.end ?: 0, after.of(traits.id)?.end ?: 0, largest, "")
+            DifferenceRow(traits.plural, before.of(traits.id)?.end ?: 0, after.of(traits.id)?.end ?: 0, largest)
         }
-        DifferenceRow("Grass", before.grassPercent, after.grassPercent, 100, "%")
-        DifferenceRow("Water", before.waterPercent, after.waterPercent, 100, "%")
+        DifferenceRow(
+            "Grass",
+            before.grassKilograms,
+            after.grassKilograms,
+            maxOf(before.grassKilograms, after.grassKilograms),
+            ::tonnes,
+        )
+        DifferenceRow(
+            "Water",
+            before.waterCubicMetres,
+            after.waterCubicMetres,
+            maxOf(before.waterCubicMetres, after.waterCubicMetres),
+            ::cubicMetres,
+        )
 
         SectionLabel("Follow one measure over time")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -263,7 +284,7 @@ private fun Comparison(session: SandboxSession) {
                 Series("Changed", Tone.Clay, changed.history.drop(from).map { it.metric(metric) }),
             ),
             description = "Original and changed world from day $forkDay",
-            maxValue = if (metric in resourceMetrics.map { it.first }) 100 else null,
+            maxValue = null,
         )
 
         SectionLabel("Recorded in the two runs")
@@ -281,26 +302,32 @@ private fun Comparison(session: SandboxSession) {
 }
 
 @Composable
-private fun DifferenceRow(label: String, original: Int, changed: Int, max: Int, unit: String) {
+private fun DifferenceRow(
+    label: String,
+    original: Int,
+    changed: Int,
+    max: Int,
+    format: (Int) -> String = Int::toString,
+) {
     val delta = changed - original
     Column(
-        Modifier.semantics { contentDescription = "$label: original $original$unit, changed $changed$unit" },
+        Modifier.semantics { contentDescription = "$label: original ${format(original)}, changed ${format(changed)}" },
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Text(
-                "$original$unit → $changed$unit",
+                "${format(original)} → ${format(changed)}",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 when {
-                    delta > 0 -> "+$delta$unit"
-                    delta < 0 -> "$delta$unit"
+                    delta > 0 -> "+${format(delta)}"
+                    delta < 0 -> "−${format(-delta)}"
                     else -> "same"
                 },
-                Modifier.padding(start = 8.dp).width(52.dp),
+                Modifier.padding(start = 8.dp).widthIn(min = 52.dp),
                 style = MaterialTheme.typography.labelLarge,
                 color = when {
                     delta > 0 -> Tone.Leaf
@@ -398,3 +425,8 @@ private fun DotStrip(values: List<Int>, color: Color) {
         }
     }
 }
+
+private fun tonnes(kilograms: Int): String = "${kilograms / 1000}.${kilograms % 1000 / 100} t"
+
+private fun cubicMetres(volume: Int): String =
+    volume.toString().reversed().chunked(3).joinToString(",").reversed() + " m³"

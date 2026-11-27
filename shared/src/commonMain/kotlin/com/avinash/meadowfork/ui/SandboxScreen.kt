@@ -13,11 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,6 +63,7 @@ import com.avinash.meadowfork.ecology.AddAnimals
 import com.avinash.meadowfork.ecology.Eco
 import com.avinash.meadowfork.ecology.Intervention
 import com.avinash.meadowfork.ecology.RemoveSpecies
+import com.avinash.meadowfork.ecology.SaveCodec
 import com.avinash.meadowfork.ecology.SavedWorld
 import com.avinash.meadowfork.ecology.ScaleVegetation
 import com.avinash.meadowfork.ecology.ScaleWater
@@ -83,12 +85,18 @@ private enum class CameraView(val label: String) { Overview("Overview"), Explore
 
 private const val WORLD_DISTANCE = 24f
 private const val EXPLORE_DISTANCE = 12f
-private const val FOLLOW_DISTANCE = 8f
+private const val FOLLOW_DISTANCE = 8.5f
+private const val FOLLOW_PITCH = 0.66f
 private val COUNTER_ROOM = 52.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SandboxScreen(session: SandboxSession, onExit: () -> Unit, onSave: (SavedWorld) -> Unit, onModel: () -> Unit) {
+fun SandboxScreen(
+    session: SandboxSession,
+    onExit: () -> Unit,
+    onSave: (SavedWorld) -> Boolean,
+    onModel: () -> Unit,
+) {
     val content = remember(session) { WorldSceneContent(session) }
     val camera = remember(session) {
         OrbitCamera(
@@ -110,7 +118,9 @@ fun SandboxScreen(session: SandboxSession, onExit: () -> Unit, onSave: (SavedWor
     var topHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val reducedMotion = prefersReducedMotion()
     val sheetState = rememberFullSheetState()
+    val infoState = rememberFullSheetState()
     val pulse = session.pulse
     val world = session.world
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { session.playing = false }
@@ -134,7 +144,7 @@ fun SandboxScreen(session: SandboxSession, onExit: () -> Unit, onSave: (SavedWor
             populationOpen = false
         }
         when {
-            session.selectedId != null -> camera.flyTo(camera.target, FOLLOW_DISTANCE, 0.42f)
+            session.selectedId != null -> camera.flyTo(camera.target, FOLLOW_DISTANCE, FOLLOW_PITCH)
             view == CameraView.Overview -> camera.reset()
             else -> camera.flyTo(camera.target, EXPLORE_DISTANCE, 0.55f)
         }
@@ -190,6 +200,7 @@ fun SandboxScreen(session: SandboxSession, onExit: () -> Unit, onSave: (SavedWor
             modifier = Modifier.fillMaxSize(),
             insetTop = topHeight + with(density) { COUNTER_ROOM.toPx() },
             insetBottom = bottomHeight.toFloat(),
+            reducedMotion = reducedMotion,
         )
         Column(
             Modifier.fillMaxWidth().onSizeChanged { topHeight = it.height }.statusBarsPadding()
@@ -295,7 +306,7 @@ fun SandboxScreen(session: SandboxSession, onExit: () -> Unit, onSave: (SavedWor
         }
     }
     info?.let { traits ->
-        ModalBottomSheet(onDismissRequest = { info = null }, sheetState = sheetState) {
+        ModalBottomSheet(onDismissRequest = { info = null }, sheetState = infoState) {
             SpeciesKnowledge(
                 traits,
                 world.environment.id,
@@ -337,6 +348,12 @@ private fun busiestSpot(world: World): Pair<Int, Int> {
 @Composable
 private fun TopBar(session: SandboxSession, onExit: () -> Unit, onMenu: () -> Unit) {
     val world = session.live
+    val status = "Day ${world.day} · ${session.statusLine()}"
+    val (glyph, tint) = when {
+        world.drought -> GlyphKind.Sun to Tone.Clay
+        world.rainToday > 0 -> GlyphKind.Drop to Tone.Sky
+        else -> GlyphKind.Sun to Tone.Sun
+    }
     GlassPanel(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(GlyphKind.Back, "Leave this world", onExit, background = Color.Transparent, size = 44.dp)
@@ -351,14 +368,9 @@ private fun TopBar(session: SandboxSession, onExit: () -> Unit, onMenu: () -> Un
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    val (glyph, tint) = when {
-                        world.drought -> GlyphKind.Sun to Tone.Clay
-                        world.rainToday > 0 -> GlyphKind.Drop to Tone.Sky
-                        else -> GlyphKind.Sun to Tone.Sun
-                    }
                     Glyph(glyph, tint, size = 12.dp)
                     Text(
-                        "Day ${world.day} · ${session.statusLine()}",
+                        status,
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.78f),
                         maxLines = 1,
@@ -411,7 +423,7 @@ private fun PopulationPanel(
             }
             return@GlassPanel
         }
-        Column(Modifier.padding(vertical = 6.dp)) {
+        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
             Row(
                 Modifier.fillMaxWidth().clickable(
                     role = Role.Button,
@@ -532,6 +544,7 @@ private fun CameraChip(label: String, modifier: Modifier, onClick: () -> Unit) {
 @Composable
 private fun ControlBar(session: SandboxSession, onSheet: (Sheet) -> Unit) {
     val world = session.live
+    val drought = world.drought
     val compact = LocalDensity.current.fontScale > 1.15f
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RoundButton(
@@ -556,7 +569,7 @@ private fun ControlBar(session: SandboxSession, onSheet: (Sheet) -> Unit) {
         GlassPanel(Modifier.weight(1f), shape = RoundedCornerShape(26.dp), color = Tone.Glass) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
                 ToolButton(GlyphKind.Paw, "Animals", compact, Modifier.weight(1f)) { onSheet(Sheet.Add) }
-                ToolButton(GlyphKind.Sun, "Climate", compact, Modifier.weight(1f), active = world.drought) {
+                ToolButton(GlyphKind.Sun, "Climate", compact, Modifier.weight(1f), active = drought) {
                     onSheet(Sheet.Environment)
                 }
                 ToolButton(GlyphKind.Fork, "What if", compact, Modifier.weight(1f), active = session.comparing) {
@@ -605,44 +618,46 @@ private fun ToolButton(
 @Composable
 private fun CompareBar(session: SandboxSession, onSkip: (Int) -> Unit) {
     GlassPanel(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-        Row(
+        Column(
             Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(Modifier.clip(CircleShape).background(Tone.Line)) {
-                for (changed in listOf(false, true)) {
-                    val selected = session.viewingAlternate == changed
-                    Text(
-                        if (changed) "Changed" else "Original",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) Tone.Ink else Color.White,
-                        modifier = Modifier.clip(CircleShape)
-                            .background(if (selected) Tone.Sun else Color.Transparent)
-                            .clickable(role = Role.Tab) {
-                                session.viewingAlternate = changed
-                                session.select(null)
-                            }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.weight(1f).clip(CircleShape).background(Tone.Line)) {
+                    for (changed in listOf(false, true)) {
+                        val selected = session.viewingAlternate == changed
+                        Text(
+                            if (changed) "Changed" else "Original",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) Tone.Ink else Color.White,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f).clip(CircleShape)
+                                .background(if (selected) Tone.Sun else Color.Transparent)
+                                .clickable(role = Role.Tab) {
+                                    session.viewingAlternate = changed
+                                    session.select(null)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 9.dp),
+                        )
+                    }
                 }
+                Text(
+                    "+30 days",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    modifier = Modifier.clip(CircleShape).background(Tone.Line)
+                        .clickable(enabled = !session.busy, role = Role.Button, onClickLabel = "Run both 30 days") {
+                            onSkip(30)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                )
             }
             Text(
-                "${session.whatIf?.label.orEmpty()} · day ${session.forkDay}",
-                Modifier.weight(1f),
+                "From day ${session.forkDay}: ${session.whatIf?.label.orEmpty()}",
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.8f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                "+30d",
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.clip(CircleShape).background(Tone.Line)
-                    .clickable(enabled = !session.busy, role = Role.Button, onClickLabel = "Run both 30 days") {
-                        onSkip(30)
-                    }
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                color = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
     }
@@ -719,9 +734,9 @@ private fun AnimalsSheet(session: SandboxSession, modifier: Modifier, onInfo: (T
                     Text(
                         "+$amount",
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (session.comparing) Tone.Muted else Tone.Leaf,
+                        color = Color.White,
                         modifier = Modifier.padding(end = 6.dp).clip(PillShape)
-                            .background(Tone.Leaf.copy(alpha = 0.14f))
+                            .background(if (session.comparing) Tone.Muted.copy(alpha = 0.6f) else Tone.Leaf)
                             .clickable(enabled = !session.comparing, role = Role.Button) {
                                 session.apply(AddAnimals(traits.id, amount))
                             }
@@ -897,7 +912,7 @@ private fun WhatIfSheet(session: SandboxSession, modifier: Modifier, onSkip: (In
 private fun MenuSheet(
     session: SandboxSession,
     modifier: Modifier,
-    onSave: (SavedWorld) -> Unit,
+    onSave: (SavedWorld) -> Boolean,
     onSkip: (Int) -> Unit,
     onModel: () -> Unit,
     onExit: () -> Unit,
@@ -905,6 +920,8 @@ private fun MenuSheet(
 ) {
     var name by remember { mutableStateOf(session.config.name) }
     var saved by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val tooOld = !SaveCodec.canSave(session.primary)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(session.config.name, style = MaterialTheme.typography.headlineSmall)
         Text(
@@ -919,20 +936,36 @@ private fun MenuSheet(
                 onValueChange = {
                     name = it.take(40)
                     saved = false
+                    failed = false
                 },
                 label = { Text("Name") },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
             Button(
-                enabled = name.isNotBlank() && !saved,
+                enabled = name.isNotBlank() && !saved && !tooOld,
                 onClick = {
-                    onSave(session.capture(name))
-                    saved = true
+                    saved = onSave(session.capture(name))
+                    failed = !saved
                 },
             ) {
                 Text(if (saved) "Saved" else "Save")
             }
+        }
+        if (tooOld) {
+            Text(
+                "This world is past day ${SaveCodec.MAX_DAYS}, the oldest a save can replay, so it cannot be saved. " +
+                    "Saves store the settings and your changes, then replay them hour by hour when opened.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Tone.Clay,
+            )
+        }
+        if (failed) {
+            Text(
+                "The save could not be written to this device. Your saved worlds are unchanged.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Tone.Clay,
+            )
         }
         if (session.comparing) {
             Text(

@@ -26,6 +26,32 @@ data class Vec3(val x: Float, val y: Float, val z: Float) {
 
 class Mesh(val positions: FloatArray, val colors: IntArray) {
     val triangleCount: Int get() = positions.size / 9
+    internal val shared by lazy { SharedVertices(positions) }
+}
+
+internal class SharedVertices(positions: FloatArray) {
+    private data class Corner(val x: Int, val y: Int, val z: Int)
+
+    val vertices: FloatArray
+    val corners: IntArray
+    val count: Int get() = vertices.size / 3
+
+    init {
+        val lookup = HashMap<Corner, Int>()
+        val unique = ArrayList<Float>()
+        corners = IntArray(positions.size / 3) { corner ->
+            val x = positions[corner * 3]
+            val y = positions[corner * 3 + 1]
+            val z = positions[corner * 3 + 2]
+            lookup.getOrPut(Corner(x.toRawBits(), y.toRawBits(), z.toRawBits())) {
+                unique += x
+                unique += y
+                unique += z
+                unique.size / 3 - 1
+            }
+        }
+        vertices = unique.toFloatArray()
+    }
 }
 
 class MeshBuilder {

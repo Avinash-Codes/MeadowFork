@@ -8,7 +8,11 @@ import java.io.File
 private class FileSaveStore(private val file: File) : SaveStore {
     override fun read(): String = if (file.exists()) file.readText() else ""
 
-    override fun write(text: String) = file.writeText(text)
+    override fun write(text: String) {
+        val pending = File(file.parentFile, file.name + ".tmp")
+        pending.writeText(text)
+        check(pending.renameTo(file))
+    }
 }
 
 @Composable

@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
@@ -113,14 +114,15 @@ fun DockButton(glyph: GlyphKind, label: String, onClick: () -> Unit, enabled: Bo
 
 @Composable
 fun Tag(text: String, color: Color, modifier: Modifier = Modifier, filled: Boolean = false) {
+    val background = if (filled) color else color.copy(alpha = 0.14f)
     Text(
         text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
-        color = if (filled) Color.White else color,
+        color = readableTagForeground(background.compositeOver(MaterialTheme.colorScheme.surface)),
         maxLines = 1,
         modifier = modifier
             .clip(PillShape)
-            .background(if (filled) color else color.copy(alpha = 0.14f))
+            .background(background)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }
@@ -170,6 +172,7 @@ fun Stepper(count: Int, onChange: (Int) -> Unit, max: Int = 60, step: Int = 1) {
 
 @Composable
 fun SpeciesPortrait(traits: Traits, modifier: Modifier = Modifier, spin: Boolean = false) {
+    val reducedMotion = prefersReducedMotion()
     Box(
         modifier
             .clip(RoundedCornerShape(18.dp))
@@ -179,7 +182,7 @@ fun SpeciesPortrait(traits: Traits, modifier: Modifier = Modifier, spin: Boolean
                 ),
             ),
     ) {
-        ModelPreview(AnimalModels.forSpecies(traits.id), Modifier.matchParentSize(), spin = spin)
+        ModelPreview(AnimalModels.forSpecies(traits.id), Modifier.matchParentSize(), spin = spin && !reducedMotion)
     }
 }
 

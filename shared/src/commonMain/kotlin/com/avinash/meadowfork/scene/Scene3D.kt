@@ -38,7 +38,15 @@ interface SceneContent {
     fun select(key: Any?)
 }
 
-class ScenePass(val renderer: SceneRenderer, val painter: AnimalPainter, val camera: OrbitCamera, val time: Float)
+class ScenePass(
+    val renderer: SceneRenderer,
+    val painter: AnimalPainter,
+    val camera: OrbitCamera,
+    val time: Float,
+    val reducedMotion: Boolean = false,
+) {
+    val decorativeTime: Float get() = if (reducedMotion) 0f else time
+}
 
 @Composable
 fun Scene3D(
@@ -51,11 +59,12 @@ fun Scene3D(
     interactive: Boolean = true,
     autoOrbit: Float = 0f,
     still: Boolean = false,
+    reducedMotion: Boolean = false,
 ) {
     val renderer = remember { SceneRenderer() }
     val painter = remember { AnimalPainter() }
     var clock by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(content, camera) {
+    LaunchedEffect(content, camera, still, autoOrbit, reducedMotion) {
         if (still) return@LaunchedEffect
         var last = 0L
         while (true) {
@@ -64,7 +73,7 @@ fun Scene3D(
                 last = now
                 clock += seconds
                 content.advance(seconds)
-                if (autoOrbit != 0f) camera.orbit(autoOrbit * seconds, 0f)
+                if (autoOrbit != 0f && !reducedMotion) camera.orbit(autoOrbit * seconds, 0f)
                 camera.update(seconds)
             }
         }
@@ -111,7 +120,7 @@ fun Scene3D(
             fogEnd = camera.distance * 2.6f,
         )
         painter.begin()
-        content.draw(ScenePass(renderer, painter, camera, time))
+        content.draw(ScenePass(renderer, painter, camera, time, reducedMotion))
         renderer.drawAll(this)
     }
 }

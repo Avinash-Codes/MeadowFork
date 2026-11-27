@@ -5,6 +5,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.avinash.meadowfork.ecology.DietKind
@@ -22,7 +23,7 @@ object Tone {
     val Glass = Color(0xD912241B)
     val GlassSoft = Color(0x9912241B)
     val Line = Color(0x33FFFFFF)
-    val Muted = Color(0xFF6B7A70)
+    val Muted = Color(0xFF5C695F)
 
     val species = mapOf(
         "lion" to Color(0xFFD99A2B),
@@ -42,6 +43,15 @@ object Tone {
         DietKind.Herbivore -> Leaf
         DietKind.Carnivore -> Clay
         DietKind.Omnivore -> Sun
+    }
+}
+
+internal fun readableTagForeground(background: Color): Color {
+    val luminance = background.luminance()
+    return listOf(Tone.Ink, Color.White, Color.Black).first { foreground ->
+        val foregroundLuminance = foreground.luminance()
+        (maxOf(luminance, foregroundLuminance) + 0.05f) /
+            (minOf(luminance, foregroundLuminance) + 0.05f) >= 4.5f
     }
 }
 

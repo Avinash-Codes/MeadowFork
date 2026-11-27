@@ -13,11 +13,16 @@ class SavedWorld(
     val needsCatalogWarning: Boolean get() = catalogVersion != SpeciesCatalog.VERSION
 }
 
+class SaveLibrary(val saves: List<SavedWorld>, val unreadable: List<String>)
+
 object SaveCodec {
     const val FORMAT = 1
+    const val MAX_DAYS = 5000
     private const val HEADER = "meadowfork-ecosystem"
     private const val SEPARATOR = "---"
-    private const val MAX_TICKS = 24 * 5000
+    private const val MAX_TICKS = Eco.HOURS_PER_DAY * MAX_DAYS
+
+    fun canSave(world: World): Boolean = world.tick <= MAX_TICKS
 
     fun capture(world: World, name: String, savedAtMillis: Long = 0L): SavedWorld =
         SavedWorld(
@@ -32,7 +37,20 @@ object SaveCodec {
     fun restore(saved: SavedWorld): World =
         EcoEngine.replay(saved.config.copy(name = saved.name), saved.log, saved.ticks)
 
-    fun encode(saves: List<SavedWorld>): String = saves.joinToString("\n$SEPARATOR\n") { save ->
+    fun encode(saves: List<SavedWorld>, unreadable: List<String> = emptyList()): String =
+        (saves.map(::encodeOne) + unreadable).joinToString("\n$SEPARATOR\n")
+
+    fun read(text: String): SaveLibrary {
+        val saves = ArrayList<SavedWorld>()
+        val unreadable = ArrayList<String>()
+        for (block in text.split("\n$SEPARATOR\n").filter { it.isNotBlank() }) {
+            val save = runCatching { decodeOne(block) }.getOrNull()
+            if (save == null) unreadable += block.trim() else saves += save
+        }
+        return SaveLibrary(saves, unreadable)
+    }
+
+    private fun encodeOne(save: SavedWorld): String =
         listOf(
             "$HEADER $FORMAT",
             "catalog=${save.catalogVersion}",
@@ -42,16 +60,15 @@ object SaveCodec {
             "vegetation=${save.config.vegetationPercent}",
             "water=${save.config.waterPercent}",
             "season=${save.config.startSeason}",
+            "rules=${save.config.rules}",
             "founders=" + save.config.founders.joinToString(",") { "${it.first}:${it.second}" },
             "ticks=${save.ticks}",
             "log=" + save.log.joinToString(";") { "${it.tick}:${encode(it.intervention)}" },
             "counts=" + save.counts.joinToString(",") { "${it.first}:${it.second}" },
             "saved=${save.savedAtMillis}",
         ).joinToString("\n")
-    }
 
-    fun decode(text: String): List<SavedWorld> =
-        text.split("\n$SEPARATOR\n").mapNotNull { runCatching { decodeOne(it) }.getOrNull() }
+    fun decode(text: String): List<SavedWorld> = read(text).saves
 
     private fun decodeOne(block: String): SavedWorld? {
         val lines = block.trim().lines()
@@ -81,11 +98,13 @@ object SaveCodec {
             vegetationPercent = fields.getValue("vegetation").toInt(),
             waterPercent = fields.getValue("water").toInt(),
             startSeason = fields.getValue("season").toInt(),
+            rules = fields["rules"]?.toInt() ?: 1,
         )
         val ticks = fields.getValue("ticks").toInt()
-        require(config.seed >= 0 && ticks in 0..MAX_TICKS)
+        require(config.seed >= 0 && ticks in 0..MAX_TICKS && config.rules in 1..Eco.RULES)
         require(config.vegetationPercent in 20..200 && config.waterPercent in 5..200 && config.startSeason in 0..3)
         require(log.all { it.tick in 0..ticks })
+        require(log.zipWithNext().all { (before, after) -> before.tick <= after.tick })
         val counts = fields["counts"].orEmpty().split(",").filter { it.isNotBlank() }.mapNotNull { entry ->
             val (id, count) = entry.split(":")
             SpeciesCatalog.find(id)?.let { it.id to count.toInt().coerceIn(0, Eco.MAX_ANIMALS) }
@@ -104,13 +123,14 @@ object SaveCodec {
 
     private fun decodeIntervention(text: String): Intervention {
         val parts = text.split(":")
+        require(parts.size == if (parts[0] == "add") 3 else 2)
         return when (parts[0]) {
             "add" -> AddAnimals(
                 SpeciesCatalog.get(parts[1]).id,
                 parts[2].toInt().also { require(it in 1..Eco.MAX_ANIMALS) },
             )
             "remove" -> RemoveSpecies(SpeciesCatalog.get(parts[1]).id)
-            "drought" -> SetDrought(parts[1] == "1")
+            "drought" -> SetDrought(parts[1].also { require(it == "0" || it == "1") } == "1")
             "water" -> ScaleWater(parts[1].toInt().also { require(it in 1..400) })
             "vegetation" -> ScaleVegetation(parts[1].toInt().also { require(it in 1..400) })
             else -> error("Unknown intervention ${parts[0]}")

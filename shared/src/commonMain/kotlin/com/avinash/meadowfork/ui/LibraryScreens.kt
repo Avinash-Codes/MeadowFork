@@ -240,6 +240,8 @@ fun GuidedScreen(onBack: () -> Unit, onLesson: () -> Unit, onSandbox: (GuidedSan
 @Composable
 fun SavedScreen(
     saves: List<SavedWorld>,
+    unreadable: Int,
+    problem: String?,
     onBack: () -> Unit,
     onLoad: (SavedWorld) -> Unit,
     onDelete: (SavedWorld) -> Unit,
@@ -249,6 +251,20 @@ fun SavedScreen(
             Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Tone.Clay) }
+            if (unreadable > 0) {
+                Text(
+                    if (unreadable == 1) {
+                        "One saved world was made by another version of MeadowFork and cannot be opened here. " +
+                            "It is kept unchanged."
+                    } else {
+                        "$unreadable saved worlds were made by another version of MeadowFork and cannot be opened " +
+                            "here. They are kept unchanged."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (saves.isEmpty()) {
                 Column(
                     Modifier.fillMaxWidth().clip(CardShape)

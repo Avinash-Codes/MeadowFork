@@ -32,9 +32,12 @@ class EcoEngineTest {
 
     @Test
     fun checkpointIsIdenticalOnEveryPlatform() {
-        val world = EcoEngine.create(savanna)
-        days(world, 45)
-        assertEquals(CHECKPOINT_HASH, world.stateHash())
+        val ruleOne = EcoEngine.create(savanna.copy(rules = 1))
+        days(ruleOne, 45)
+        assertEquals(CHECKPOINT_HASH, ruleOne.stateHash())
+        val ruleTwo = EcoEngine.create(savanna.copy(rules = 2))
+        days(ruleTwo, 45)
+        assertEquals(RULE_TWO_CHECKPOINT_HASH, ruleTwo.stateHash())
     }
 
     @Test
@@ -202,3 +205,4 @@ class EcoEngineTest {
 }
 
 private const val CHECKPOINT_HASH = 8605275989948198610L
+private const val RULE_TWO_CHECKPOINT_HASH = 4303229811071463080L

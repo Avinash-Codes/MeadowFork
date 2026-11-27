@@ -13,6 +13,8 @@ import com.avinash.meadowfork.ecology.EventKind
 import com.avinash.meadowfork.ecology.Fate
 import com.avinash.meadowfork.ecology.Hunt
 import com.avinash.meadowfork.ecology.Intervention
+import com.avinash.meadowfork.ecology.Insights
+import com.avinash.meadowfork.ecology.PopulationCheckpoint
 import com.avinash.meadowfork.ecology.PairedOutcome
 import com.avinash.meadowfork.ecology.PairedRepeat
 import com.avinash.meadowfork.ecology.SaveCodec
@@ -20,6 +22,7 @@ import com.avinash.meadowfork.ecology.SavedWorld
 import com.avinash.meadowfork.ecology.World
 import com.avinash.meadowfork.ecology.WorldConfig
 import com.avinash.meadowfork.scene.WorldView
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -58,6 +61,7 @@ class SandboxSession(
     initial: World? = null,
     val hint: String? = null,
     autoPlay: Boolean = true,
+    private val workerDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : WorldView {
     var primary by mutableStateOf(initial ?: EcoEngine.create(config))
         private set
@@ -68,6 +72,8 @@ class SandboxSession(
     var forkDay by mutableIntStateOf(0)
         private set
     private var forkTick = 0
+    var forkBaseline by mutableStateOf<PopulationCheckpoint?>(null)
+        private set
     var repeat by mutableStateOf<List<PairedOutcome>?>(null)
         private set
     var repeatDay by mutableIntStateOf(0)
@@ -77,7 +83,16 @@ class SandboxSession(
     var repeatProgress by mutableIntStateOf(0)
         private set
     var viewingAlternate by mutableStateOf(false)
-    var playing by mutableStateOf(autoPlay)
+    private var playbackState by mutableStateOf(autoPlay)
+    private var playbackVersion = 0
+    var playing: Boolean
+        get() = playbackState
+        set(value) {
+            val wasPlaying = playbackState
+            playbackVersion++
+            playbackState = value
+            if (wasPlaying && !value) pulse++
+        }
     var alerts by mutableStateOf(true)
     var speedIndex by mutableIntStateOf(1)
     var pulse by mutableIntStateOf(0)
@@ -103,6 +118,7 @@ class SandboxSession(
     private val lastToast = HashMap<String, Int>()
     private var accumulator = 0f
     private var sincePulse = 0f
+    private var workVersion = 0
 
     override val world: World get() = if (viewingAlternate) alternate ?: primary else primary
 
@@ -111,7 +127,7 @@ class SandboxSession(
     val comparing: Boolean get() = alternate != null
 
     override fun advance(seconds: Float) {
-        if (!playing || busy) return
+        if (!playing || busy || repeating) return
         accumulator += seconds * SPEEDS[speedIndex].ticksPerSecond
         var steps = 0
         while (accumulator >= 1f && steps < MAX_STEPS_PER_FRAME) {
@@ -254,11 +270,14 @@ class SandboxSession(
 
     fun apply(intervention: Intervention) {
         if (comparing) return
+        invalidatePendingWork()
         EcoEngine.apply(primary, intervention)
         pulse++
     }
 
     fun startWhatIf(intervention: Intervention) {
+        invalidatePendingWork()
+        forkBaseline = Insights.checkpoint(primary)
         alternate = EcoEngine.fork(primary, intervention)
         whatIf = intervention
         forkDay = primary.day
@@ -271,9 +290,11 @@ class SandboxSession(
 
     fun endWhatIf(keepChanged: Boolean) {
         val changed = alternate ?: return
+        invalidatePendingWork()
         if (keepChanged) primary = changed
         alternate = null
         whatIf = null
+        forkBaseline = null
         repeat = null
         viewingAlternate = false
         selectedId = null
@@ -282,36 +303,44 @@ class SandboxSession(
 
     suspend fun repeatAcrossSeeds(count: Int) {
         val change = whatIf ?: return
-        if (repeating || alternate == null) return
+        if (count <= 0 || busy || repeating || alternate == null) return
+        val version = ++workVersion
         repeating = true
         repeatProgress = 0
         val wasPlaying = playing
         playing = false
+        val pausedVersion = playbackVersion
         try {
             val config = primary.config
             val log = primary.log.toList()
             val start = forkTick
             val end = primary.tick
-            val results = withContext(Dispatchers.Default) {
+            val results = withContext(workerDispatcher) {
                 List(count) { index ->
                     coroutineContext.ensureActive()
+                    if (version != workVersion) return@withContext emptyList<PairedOutcome>()
                     PairedRepeat.one(config, log, start, end, change, config.seed + index).also {
-                        repeatProgress = (index + 1) * 100 / count
+                        if (version == workVersion) repeatProgress = (index + 1) * 100 / count
                     }
                 }
             }
+            if (version != workVersion) return
             repeat = results
             repeatDay = end / Eco.HOURS_PER_DAY
         } finally {
-            repeating = false
-            playing = wasPlaying
+            if (version == workVersion) {
+                repeating = false
+                if (playbackVersion == pausedVersion) playbackState = wasPlaying
+            }
         }
     }
 
     fun restart() {
+        invalidatePendingWork()
         primary = EcoEngine.create(config)
         alternate = null
         whatIf = null
+        forkBaseline = null
         repeat = null
         viewingAlternate = false
         selectedId = null
@@ -320,28 +349,39 @@ class SandboxSession(
     }
 
     suspend fun skipDays(days: Int) {
-        if (busy) return
+        if (days <= 0 || busy || repeating) return
+        val version = ++workVersion
         busy = true
         busyProgress = 0
         try {
             val first = primary.copy()
             val second = alternate?.copy()
-            withContext(Dispatchers.Default) {
+            withContext(workerDispatcher) {
                 for (day in 0 until days) {
                     coroutineContext.ensureActive()
+                    if (version != workVersion) return@withContext
                     EcoEngine.run(first, Eco.HOURS_PER_DAY)
                     second?.let { EcoEngine.run(it, Eco.HOURS_PER_DAY) }
-                    busyProgress = (day + 1) * 100 / days
+                    if (version == workVersion) busyProgress = (day + 1) * 100 / days
                 }
             }
+            if (version != workVersion) return
             primary = first
             if (second != null) alternate = second
             accumulator = 0f
             tickFraction = 1f
         } finally {
-            busy = false
-            pulse++
+            if (version == workVersion) {
+                busy = false
+                pulse++
+            }
         }
+    }
+
+    private fun invalidatePendingWork() {
+        workVersion++
+        busy = false
+        repeating = false
     }
 
     @OptIn(ExperimentalTime::class)

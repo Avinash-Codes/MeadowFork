@@ -14,7 +14,14 @@ It shows what differed and what the model recorded in each world, and it can rep
 seeds so you can see whether a difference holds up or was one run's luck.
 
 It is a teaching model. It shows how ecological mechanisms interact; it is not validated against field data and it
-does not predict real wildlife populations. [MODEL.md](MODEL.md) documents every assumption.
+does not predict real wildlife populations. The in-app *How the model works* screen and each species card state
+its assumptions and sources.
+
+**Verification, 22 November 2026:** a QA audit found two serious defects and a set of smaller issues. Both serious
+defects and most of the smaller issues are now fixed: a charge that ends in a strike now costs sprint effort under
+engine rule 2, older saves keep replaying with rule 1, and worlds past the 5,000-day replay limit are refused with an
+explanation instead of being saved and lost. 93 shared tests pass on the Android host and the iOS simulator.
+Physical-device performance remains unverified.
 
 ## Try it in two minutes
 
@@ -53,8 +60,9 @@ Other things to try: **Climate → Drought**, **Animals → +5** of a species th
 ## Android quick start
 
 Requirements: Android Studio with Android SDK 37, and an emulator or an Android phone. Gradle downloads JDK 21 on
-first use. Verified on an emulator with the `android-37.1` Google APIs Play Store (16 KB pages) arm64 image at
-720 × 1280.
+first use. Earlier development notes used the `android-37.1` Google APIs Play Store (16 KB pages) arm64 image at
+720 × 1280. The current audit used an API 35 / Android 15 emulator with a compact 360 × 640 dp viewport
+(720 × 1280 pixels).
 
 From Android Studio, open the project folder, pick the `androidApp` run configuration and press Run.
 
@@ -65,8 +73,8 @@ set `ANDROID_HOME`, for example:
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 ```
 
-Build the optimised release APK (signed with the local debug key, so it installs directly) and install it on one
-device. Use `adb devices` to find the serial if more than one device is connected:
+Build the release APK (non-debuggable, not minified, and signed with the local debug key so it installs directly)
+and install it on one device. Use `adb devices` to find the serial if more than one device is connected:
 
 ```bash
 ./gradlew :androidApp:assembleRelease
@@ -85,8 +93,9 @@ noticeably slower in debuggable builds.
 
 ## iOS quick start
 
-Requirements: a Mac with Xcode 27.2 and an iOS Simulator runtime of iOS 18.2 or later. Verified on an iPhone 17e
-simulator running iOS 26.5.
+Requirements: a Mac with Xcode 27.2 and an iOS Simulator runtime of iOS 18.2 or later. Earlier development notes
+used an iPhone 17e simulator running iOS 26.5. The current compact-screen audit used an iPhone SE simulator at
+375 × 667 pt (750 × 1334 pixels), including an actual modified-world save, app restart and restore.
 
 From Xcode, open `iosApp/iosApp.xcodeproj`, choose the `iosApp` scheme and an iPhone simulator, and press Run. Xcode
 builds the shared Kotlin framework through Gradle. Choose the Release configuration for the smoothest 3D.
@@ -111,7 +120,8 @@ xcrun simctl launch "iPhone 17e" com.avinash.meadowfork.MeadowFork
 
 ## Tests
 
-The same 57 shared tests run on the Android host runner and on the iPhone Simulator:
+The current suite has **93 shared tests**, all passing on the Android host runner and an iOS ARM64 simulator. The
+audit's 84 also passed through the API 35 Android instrumentation runner:
 
 ```bash
 ./gradlew :shared:testAndroidHostTest
@@ -121,7 +131,16 @@ The same 57 shared tests run on the Android host runner and on the iPhone Simula
 ./gradlew :shared:iosSimulatorArm64Test
 ```
 
-The 28 tests for the ecosystem engine cover:
+With an Android emulator or device connected, the shared instrumented suite runs with:
+
+```bash
+./gradlew -Pkotlin.incremental=false :shared:connectedAndroidDeviceTest
+```
+
+The final full audit rerun disabled incremental compilation after a failure in Kotlin's incremental compiler. These
+are shared logic and rendering tests, not an authored end-to-end UI automation suite.
+
+The original 57 tests remain. Their 28 ecosystem-engine tests cover:
 
 - every species definition passing validation, and broken definitions being caught;
 - predator–prey eligibility by body size and diet (lions take zebra and young elephants but not adult elephants;
@@ -142,22 +161,37 @@ The 28 tests for the ecosystem engine cover:
 - the 10-seed repeat reproducing the interactive comparison exactly when given the world's own seed, and every
   predation death recording the animal that made the kill.
 
-Two tests cover the sandbox session: event notes come only from recorded kills, births and water changes, and
-watching for them never changes the simulation. Four cover the new renderer and camera: panning stays inside the
-map and camera transitions settle where they were sent; the terrain surface is valid and animals are placed at its
+Two original tests cover the sandbox session: event notes come only from recorded kills, births and water changes,
+and watching for them never changes the simulation. Four original tests cover the renderer and camera: panning
+stays inside the map and camera transitions settle where they were sent; the terrain surface is valid and animals are placed at its
 exact height; terrain colour changes smoothly between neighbouring vertices, so the simulation grid is not drawn;
 and a new spring forest is not drawn under snow before its first simulated hour.
 
-The other 23 tests are the original lesson's: its keyed random draws, rules, reference checkpoints, fork isolation,
+The other 23 original tests are the lesson's: its keyed random draws, rules, reference checkpoints, fork isolation,
 the 20-seed batch, and the 3D placement of every animal on its simulated tile.
 
-Android lint runs with `./gradlew :androidApp:lintDebug` and reports no errors.
+The audit adds 27 regressions: nine session/HUD tests for pending-work isolation, lifecycle pause and displayed-day
+coherence; four strict save-decoder tests; two complete-state copy/replay tests; six geometry, preview-camera and
+rendering-isolation tests; two palette-contrast tests; and four population-ledger, exact-fork-counter and death-copy
+tests. These checks do not certify every animation, screen, accessibility flow or device-performance target.
+
+Eight follow-up tests cover the audit fixes: a charge that ends in a strike costs sprint effort under rule 2 while
+rule 1 keeps its recorded cost (all 20 seeds of the audit's scenario); the rule version is saved, and saves without
+one replay with rule 1 to the same state; unreadable saves are kept when the library is rewritten; worlds past the
+replay limit are refused before saving; totals since creation start from the founders and include day-0 births;
+halving vegetation shows up in absolute grass; removing a species is not reported as dying out; and overlapping
+animals are drawn apart within a fixed bound without touching the simulation. A ninth checks that grazers can
+reach the grass and that each species keeps its resting style.
+
+Android lint runs with `./gradlew :androidApp:lintDebug` and reports no errors. Its warnings are notices about
+newer Android Gradle Plugin versions and a redundant `drawable-v24` folder.
 
 ## Architecture
 
-Everything except two app entry points and three small platform adapters lives in the `shared` module. Counting
-non-blank lines of Kotlin and Swift app source, excluding tests and build files, about 99% is shared
-(roughly 10,100 of 10,200 lines).
+Everything except two app entry points and three small platform adapters lives in the `shared` module. The final
+audit counted **10,283 common / 10,429 total nonblank Kotlin and Swift main-source lines: 98.600058% shared**.
+The count includes code and comments, and excludes tests, resources, build configuration and generated/build
+output. This measures source lines, not binary size or share of functionality.
 
 | Package in `shared/src/commonMain` | What it does |
 | --- | --- |
@@ -166,7 +200,7 @@ non-blank lines of Kotlin and Swift app source, excluding tests and build files,
 | `scene` | The 3D pipeline: orbit camera, low-poly mesh building, nine procedural animal models, biome scenery, and a generic `SceneContent` interface that both the sandbox and the original lesson draw through. |
 | `ui` | Screens and state holders: home, builder, sandbox, sheets, insights, species knowledge, model explanation, and the original lesson. |
 
-Platform code is about 125 lines in total: `MainActivity` on Android, the SwiftUI wrapper on iOS, a reduced-motion check,
+Platform code is 146 nonblank lines in this count: `MainActivity` on Android, the SwiftUI wrapper on iOS, a reduced-motion check,
 a save store (a file on Android, `NSUserDefaults` on iOS) and one function per platform that hands a finished
 triangle batch to the native Skia canvas.
 
@@ -179,8 +213,10 @@ what it is for, never on evaluation order. The only floating-point call is `sqrt
 platform. That is why a what-if copy with no change stays identical to the original, why a save can be stored as
 *settings + list of changes + number of hours* and replayed, and why Android and iOS produce the same world.
 
-Rendering never drives the simulation. The scene reads the world, interpolates each animal between its previous and
-current position for smooth motion, and that is all. Frame rate, camera and screen size cannot change an outcome.
+The scene loop advances fixed hourly engine steps from elapsed frame time and interpolates animals between their
+previous and current positions. For the same settings, seed, interventions and number of simulation ticks,
+ecological outcomes are deterministic; camera reads do not change them. Slow rendering can reduce wall-clock
+playback speed.
 
 ### How the 3D works
 
@@ -202,7 +238,10 @@ native canvas, one per layer: terrain, ground, shadows and water, grass, objects
   ear fans, stripes, lyre horns, antlers, bushy tails), drawn about 1.6 times life size against the map so they read
   at a distance. Every pose comes from the engine's state: stride length follows the distance actually walked;
   running gallops; stalking crouches; fleeing raises the tail; grazing, browsing, drinking and feeding lower the
-  head; resting predators and sleeping prey lie down; idle animals breathe; the dead fall and fade.
+  head to the grass; predators crouch over a kill. Resting follows each species: lions, wolves and foxes lie like a
+  sphinx, gazelles, deer, sheep and rabbits fold their legs under them while about one in four stays standing,
+  and zebras and elephants doze on their feet; animals lie down a moment apart rather than all at once. Idle animals
+  breathe; the dead fall and fade.
 
 Considered and rejected after checking the alternatives: SceneView's Compose Multiplatform module is a single-model
 viewer (alpha on iOS, no per-frame callback there, and its iOS backend is the deprecated SceneViewSwift package), so
@@ -211,14 +250,19 @@ renderers, a Swift bridge and converted assets. Per-vertex colour and an indexed
 the shared pipeline, so it was improved rather than replaced. No GLB assets are used, because this renderer does not
 load them and the procedural models are drawn by the same code on both platforms.
 
-Measured on the Android emulator with a Release build, which rasterises through software rather than a real GPU: a
-median frame of about 30 ms in the savanna world, with 5–11% janky frames across runs. That is lower than before this redesign
-(more triangles, smooth shading and alpha shadows) and has not been measured on physical devices or on iOS. The
-world is capped at 400 animals. Debug builds are noticeably slower; use Release to judge smoothness.
+The audit's API 35 software-emulator forest sample recorded 48 ms p50 frame latency and 24.60% janky frames.
+Profiling showed animal mesh submission was the main CPU cost, because every triangle re-transformed its three
+corners. Meshes now transform each shared vertex once and skip back faces before shading, and legs, antlers and horns
+lost hidden triangles. On the same emulator after the fix, a 10-second forest sample recorded 30 ms p50, 44 ms p95
+and 2.5% janky frames, and the savanna 27 ms p50 and 1.2%. The samples are shorter than the audit's, so they
+indicate rather than prove the improvement.
+Physical-device frame rate,
+sustained memory behavior and a 30 FPS target remain unverified. The world is capped at 400 animals; use Release
+when judging performance.
 
 ## The ecosystem model in brief
 
-- **Time.** One step is one hour. A model year is 40 days with four 10-day seasons; pregnancy, growing up and
+- **Time.** One step is one hour. A model year is 40 days with four 10-day seasons; maturity, birth intervals and
   lifespan are compressed by the same factor so that several generations fit in a lesson. Daily food and water
   needs are not compressed.
 - **Space.** A 24 × 24 grid of grassland, woodland, bare ground and water. Each cell carries grass and browse.
@@ -234,8 +278,9 @@ world is capped at 400 animals. Debug builds are noticeably slower; use Release 
 - **Births and deaths.** Breeding needs an adult, well-fed female, a male nearby, the right season and room.
   Deaths are logged as predation, starvation, thirst, heat or cold stress, or old age.
 
-Species differ only through their trait values. There are no per-species rules in the engine. Full details,
-parameter tables, sources and the list of what is left out are in [MODEL.md](MODEL.md).
+Species differ only through their trait values. There are no per-species rules in the engine. The app's *How the
+model works* screen lists the assumptions, sources and what is left out, and each species card marks its values as
+taken from the literature or simplified for the model.
 
 ## The original lesson
 
@@ -261,27 +306,31 @@ median difference of +81.5 sheep and −122.5 ready grass tiles.
 
 ## Known limits
 
+- Saves replay from day 0, so loading an old world takes a moment, and replays are limited to 5,000 days. Older
+  worlds cannot be saved; the app says so instead of writing a save it could not reopen.
+- Drawn animal positions are nudged up to 0.8 cells apart so herds do not interpenetrate and animals do not stand
+  inside trunks, shrubs, rocks or the water, and small species are drawn up to 1.45 times larger so they read at a
+  distance. The simulation's own positions are unchanged.
 - Small closed worlds are unstable. With predators present, many seeds end in a predator boom and crash within
-  100 to 250 days. That is the expected behaviour of a closed predator–prey system this size, and it is a useful
-  thing to discuss, but it means long runs often lose species.
+  100 to 250 days. Those are reported outcomes of the uncalibrated teaching model, influenced by its time compression; they do not
+  establish how a real ecosystem of this size behaves. Long runs can lose species.
 - Two environments and nine species. Adding more means adding data, a model and tests, not new rules.
 - A what-if is one pair of runs; *Repeat with 10 seeds* shows the spread across seeds, but ten seeds are not a
   statistical test.
-- The 40-day model year makes populations swing faster and harder than real ones. [MODEL.md](MODEL.md) section 10
-  explains the distortion and proposes a versioned fix that has not been implemented.
+- The 40-day model year makes populations swing faster and harder than real ones, because animals still eat a real
+  daily ration while breeding nine times faster. The app's *How the model works* screen says so.
 - Event notes can fly the camera to where something happened, but the app does not store past states, so it cannot
   jump back to that moment.
 - Trees can still hide animals in dense forest; the locator pins draw over them.
 - No day and night cycle, no wind in the trees, no sound, no tablet-specific layout, no localisation.
-- Frame rate has only been measured on the Android emulator. It has not been measured on physical devices or on iOS.
-- Saves replay from day 0, so loading a world that is several hundred days old takes a moment.
+- Rendering timings have only been sampled on Android emulators. Physical-device and iOS frame-rate targets remain unverified.
 
 ## Credits
 
 - All 3D content is original and built in code from simple low-poly shapes in `scene/AnimalModels.kt`,
   `scene/Scenery.kt` and `scene/WorldScenery.kt`. No third-party models, textures, fonts, icons or sounds are used;
   the interface glyphs are drawn in `ui/Glyphs.kt`.
-- Species values come from the sources listed in [MODEL.md](MODEL.md) and shown in the app on each species card.
+- Species values come from the published sources shown in the app on each species card and in *How the model works*.
 - The wolf–sheep–grass lesson follows the tradition of predator–prey teaching models such as NetLogo's
   Wolf Sheep Predation. The keyed draws use the SplitMix64 mixing function (Steele, Lea and Flood, *Fast Splittable
   Pseudorandom Number Generators*, OOPSLA 2014).

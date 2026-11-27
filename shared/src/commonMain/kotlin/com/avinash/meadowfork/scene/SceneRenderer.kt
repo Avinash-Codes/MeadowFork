@@ -70,7 +70,9 @@ class Matrix34 {
     }
 }
 
-class StaticGeometry(val positions: FloatArray, val colors: IntArray)
+class StaticGeometry(val positions: FloatArray, val colors: IntArray) {
+    internal val shared by lazy { SharedVertices(positions) }
+}
 
 class Surface(val positions: FloatArray, val colors: IntArray, val indices: ShortArray) {
     val vertexCount: Int get() = positions.size / 3
@@ -218,8 +220,12 @@ class SceneRenderer {
     var light = Light.Meadow
     var surface: Surface? = null
     private lateinit var frame: CameraFrame
-    private val world = FloatArray(9)
-    private val vertexDepth = FloatArray(3)
+    private var worldX = FloatArray(0)
+    private var worldY = FloatArray(0)
+    private var worldZ = FloatArray(0)
+    private var depths = FloatArray(0)
+    private var screenX = FloatArray(0)
+    private var screenY = FloatArray(0)
     private var fogColor = Lighting.skyHorizon
     private var fogNear = 22f
     private var fogFar = 60f
@@ -252,53 +258,117 @@ class SceneRenderer {
     }
 
     fun submitStatic(geometry: StaticGeometry, layer: TriangleLayer, cull: Boolean = true) {
-        val positions = geometry.positions
+        val shared = geometry.shared
+        val source = shared.vertices
+        reserve(shared.count)
+        for (vertex in 0 until shared.count) {
+            place(vertex, source[vertex * 3], source[vertex * 3 + 1], source[vertex * 3 + 2])
+        }
+        val corners = shared.corners
         val colors = geometry.colors
-        for (triangle in 0 until positions.size / 9) {
-            emit(
-                layer,
-                positions,
-                triangle * 9,
-                colors[triangle * 3],
-                colors[triangle * 3 + 1],
-                colors[triangle * 3 + 2],
-                cull,
-                fog = true,
-            )
+        for (triangle in 0 until corners.size / 3) {
+            val c = triangle * 3
+            val a = corners[c]
+            val b = corners[c + 1]
+            val d = corners[c + 2]
+            if (!visible(a, b, d, cull)) continue
+            addFogged(layer, a, b, d, colors[c], colors[c + 1], colors[c + 2])
         }
     }
 
     fun submitMesh(mesh: Mesh, transform: Matrix34, layer: TriangleLayer, alpha: Float = 1f, lit: Boolean = true) {
         val m = transform.m
-        val source = mesh.positions
+        val shared = mesh.shared
+        val source = shared.vertices
+        reserve(shared.count)
+        for (vertex in 0 until shared.count) {
+            val x = source[vertex * 3]
+            val y = source[vertex * 3 + 1]
+            val z = source[vertex * 3 + 2]
+            place(
+                vertex,
+                m[0] * x + m[1] * y + m[2] * z + m[3],
+                m[4] * x + m[5] * y + m[6] * z + m[7],
+                m[8] * x + m[9] * y + m[10] * z + m[11],
+            )
+        }
+        val corners = shared.corners
+        val colors = mesh.colors
         val fade = alpha.coerceIn(0f, 1f)
-        for (triangle in 0 until mesh.triangleCount) {
-            val offset = triangle * 9
-            for (vertex in 0 until 3) {
-                val x = source[offset + vertex * 3]
-                val y = source[offset + vertex * 3 + 1]
-                val z = source[offset + vertex * 3 + 2]
-                world[vertex * 3] = m[0] * x + m[1] * y + m[2] * z + m[3]
-                world[vertex * 3 + 1] = m[4] * x + m[5] * y + m[6] * z + m[7]
-                world[vertex * 3 + 2] = m[8] * x + m[9] * y + m[10] * z + m[11]
-            }
+        for (triangle in 0 until corners.size / 3) {
             val c = triangle * 3
+            val a = corners[c]
+            val b = corners[c + 1]
+            val d = corners[c + 2]
+            if (!visible(a, b, d, lit)) continue
             if (lit) {
-                val shaded = faded(light.shadeTriangle(mesh.colors[c], world, 0), fade)
-                emit(layer, world, 0, shaded, shaded, shaded, cull = true, fog = true)
+                val shaded = faded(shadeFace(colors[c], a, b, d), fade)
+                addFogged(layer, a, b, d, shaded, shaded, shaded)
             } else {
-                emit(
-                    layer,
-                    world,
-                    0,
-                    faded(mesh.colors[c], fade),
-                    faded(mesh.colors[c + 1], fade),
-                    faded(mesh.colors[c + 2], fade),
-                    cull = false,
-                    fog = false,
+                layer.add(
+                    screenX[a], screenY[a], screenX[b], screenY[b], screenX[d], screenY[d],
+                    (depths[a] + depths[b] + depths[d]) / 3f,
+                    faded(colors[c], fade),
+                    faded(colors[c + 1], fade),
+                    faded(colors[c + 2], fade),
                 )
             }
         }
+    }
+
+    private fun reserve(count: Int) {
+        if (worldX.size >= count) return
+        val size = maxOf(count, worldX.size * 2, 256)
+        worldX = FloatArray(size)
+        worldY = FloatArray(size)
+        worldZ = FloatArray(size)
+        depths = FloatArray(size)
+        screenX = FloatArray(size)
+        screenY = FloatArray(size)
+    }
+
+    private fun place(vertex: Int, x: Float, y: Float, z: Float) {
+        worldX[vertex] = x
+        worldY[vertex] = y
+        worldZ[vertex] = z
+        val depth = frame.depth(x, y, z)
+        depths[vertex] = depth
+        if (depth >= NEAR) {
+            screenX[vertex] = frame.screenX(x, y, z, depth)
+            screenY[vertex] = frame.screenY(x, y, z, depth)
+        }
+    }
+
+    private fun visible(a: Int, b: Int, c: Int, cull: Boolean): Boolean {
+        if (depths[a] < NEAR || depths[b] < NEAR || depths[c] < NEAR) return false
+        if (!cull) return true
+        val cross = (screenX[b] - screenX[a]) * (screenY[c] - screenY[a]) -
+            (screenX[c] - screenX[a]) * (screenY[b] - screenY[a])
+        return cross < 0f
+    }
+
+    private fun shadeFace(base: Int, a: Int, b: Int, c: Int): Int {
+        val ux = worldX[b] - worldX[a]
+        val uy = worldY[b] - worldY[a]
+        val uz = worldZ[b] - worldZ[a]
+        val vx = worldX[c] - worldX[a]
+        val vy = worldY[c] - worldY[a]
+        val vz = worldZ[c] - worldZ[a]
+        val nx = uy * vz - uz * vy
+        val ny = uz * vx - ux * vz
+        val nz = ux * vy - uy * vx
+        val length = sqrt(nx * nx + ny * ny + nz * nz)
+        return if (length == 0f) base else light.shade(base, nx / length, ny / length, nz / length)
+    }
+
+    private fun addFogged(layer: TriangleLayer, a: Int, b: Int, c: Int, colorA: Int, colorB: Int, colorC: Int) {
+        layer.add(
+            screenX[a], screenY[a], screenX[b], screenY[b], screenX[c], screenY[c],
+            (depths[a] + depths[b] + depths[c]) / 3f,
+            Lighting.fog(colorA, depths[a], fogColor, fogNear, fogFar),
+            Lighting.fog(colorB, depths[b], fogColor, fogNear, fogFar),
+            Lighting.fog(colorC, depths[c], fogColor, fogNear, fogFar),
+        )
     }
 
     fun project(x: Float, y: Float, z: Float, out: FloatArray): Boolean {
@@ -356,46 +426,11 @@ class SceneRenderer {
         scope.drawTriangles(surfaceScreen, surfaceColors, surfaceIndices)
     }
 
-    private fun emit(
-        layer: TriangleLayer,
-        p: FloatArray,
-        o: Int,
-        c0: Int,
-        c1: Int,
-        c2: Int,
-        cull: Boolean,
-        fog: Boolean,
-    ) {
-        val depths = vertexDepth
-        depths[0] = frame.depth(p[o], p[o + 1], p[o + 2])
-        depths[1] = frame.depth(p[o + 3], p[o + 4], p[o + 5])
-        depths[2] = frame.depth(p[o + 6], p[o + 7], p[o + 8])
-        if (depths[0] < NEAR || depths[1] < NEAR || depths[2] < NEAR) return
-        val x0 = frame.screenX(p[o], p[o + 1], p[o + 2], depths[0])
-        val y0 = frame.screenY(p[o], p[o + 1], p[o + 2], depths[0])
-        val x1 = frame.screenX(p[o + 3], p[o + 4], p[o + 5], depths[1])
-        val y1 = frame.screenY(p[o + 3], p[o + 4], p[o + 5], depths[1])
-        val x2 = frame.screenX(p[o + 6], p[o + 7], p[o + 8], depths[2])
-        val y2 = frame.screenY(p[o + 6], p[o + 7], p[o + 8], depths[2])
-        if (cull && (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0) >= 0f) return
-        val depth = (depths[0] + depths[1] + depths[2]) / 3f
-        if (fog) {
-            layer.add(
-                x0, y0, x1, y1, x2, y2, depth,
-                Lighting.fog(c0, depths[0], fogColor, fogNear, fogFar),
-                Lighting.fog(c1, depths[1], fogColor, fogNear, fogFar),
-                Lighting.fog(c2, depths[2], fogColor, fogNear, fogFar),
-            )
-        } else {
-            layer.add(x0, y0, x1, y1, x2, y2, depth, c0, c1, c2)
-        }
-    }
-
     private fun faded(color: Int, fade: Float): Int =
         if (fade >= 1f) color else (color and 0xFFFFFF) or (((color ushr 24) * fade).toInt() shl 24)
 
-    private companion object {
-        const val NEAR = 0.5f
+    companion object {
+        internal const val NEAR = 0.5f
     }
 }
 

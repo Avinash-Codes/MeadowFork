@@ -32,6 +32,7 @@ data class TimedIntervention(val tick: Int, val intervention: Intervention)
 
 object EcoEngine {
     private const val BASE_BURN = 42
+    private const val SPRINT_EFFORT = 280
     private const val CARCASS_KEEP_PERCENT = 80
     private const val CROWDING_RANGE = 8 * CELL
     private const val MATE_RADIUS = 8 * CELL
@@ -53,6 +54,7 @@ object EcoEngine {
         for ((speciesId, count) in config.founders) {
             SpeciesCatalog.find(speciesId)?.let { place(world, it, count) }
         }
+        for (animal in world.animals) world.founded[animal.species.index]++
         return world
     }
 
@@ -65,6 +67,7 @@ object EcoEngine {
             if (animal.dead) continue
             animal.prevX = animal.x
             animal.prevZ = animal.z
+            animal.sprinted = false
             Behavior.act(world, animal)
             burn(world, animal)
         }
@@ -80,8 +83,16 @@ object EcoEngine {
     fun apply(world: World, intervention: Intervention) {
         world.log += TimedIntervention(world.tick, intervention)
         when (intervention) {
-            is AddAnimals -> SpeciesCatalog.find(intervention.speciesId)?.let { place(world, it, intervention.count) }
-            is RemoveSpecies -> world.animals.removeAll { it.species.id == intervention.speciesId }
+            is AddAnimals -> SpeciesCatalog.find(intervention.speciesId)?.let {
+                val before = world.animals.size
+                place(world, it, intervention.count)
+                world.introduced[it.index] += world.animals.size - before
+            }
+            is RemoveSpecies -> SpeciesCatalog.find(intervention.speciesId)?.let {
+                val before = world.animals.size
+                world.animals.removeAll { animal -> animal.species === it }
+                world.removed[it.index] += before - world.animals.size
+            }
             is SetDrought -> world.drought = intervention.active
             is ScaleWater -> {
                 world.waterScale = (world.waterScale * intervention.percent / 100).coerceIn(5, 200)
@@ -241,10 +252,10 @@ object EcoEngine {
 
     private fun burn(world: World, animal: Animal) {
         val traits = animal.species
-        val effort = when (animal.activity) {
+        val effort = if (animal.sprinted && world.config.rules >= 2) SPRINT_EFFORT else when (animal.activity) {
             Activity.Resting, Activity.Drinking -> 70
             Activity.Grazing, Activity.Browsing, Activity.Feeding -> 90
-            Activity.Charging, Activity.Fleeing -> 280
+            Activity.Charging, Activity.Fleeing -> SPRINT_EFFORT
             Activity.Stalking -> 120
             else -> 110
         }

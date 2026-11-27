@@ -72,6 +72,7 @@ object Hunt {
         val gap = distance(hunter.x, hunter.z, target.x, target.z)
         if (hunter.activity == Activity.Charging || gap <= hunting.chargeDistance) {
             hunter.activity = Activity.Charging
+            hunter.sprinted = true
             hunter.chaseTicks++
             Movement.toward(world, hunter, target.x, target.z, Movement.sprint(hunter, day))
             if (distance(hunter.x, hunter.z, target.x, target.z) <= STRIKE_RANGE) {

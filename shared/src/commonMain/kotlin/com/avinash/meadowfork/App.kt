@@ -18,6 +18,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.avinash.meadowfork.ecology.Presets
 import com.avinash.meadowfork.ecology.SaveCodec
+import com.avinash.meadowfork.ecology.SaveLibrary
 import com.avinash.meadowfork.ecology.SavedWorld
 import com.avinash.meadowfork.ui.BuilderScreen
 import com.avinash.meadowfork.ui.GuidedScreen
@@ -32,8 +33,10 @@ import com.avinash.meadowfork.ui.SavedScreen
 import com.avinash.meadowfork.ui.Tone
 import com.avinash.meadowfork.ui.rememberSaveStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 
 private sealed interface Screen {
     data object Home : Screen
@@ -43,7 +46,7 @@ private sealed interface Screen {
     data object Lesson : Screen
     data object Saved : Screen
     data object Model : Screen
-    data object Loading : Screen
+    class Loading : Screen
     class Sandbox(val session: SandboxSession) : Screen
 }
 
@@ -53,15 +56,18 @@ fun App() {
         val store = rememberSaveStore()
         val scope = rememberCoroutineScope()
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
-        var saves by remember {
-            mutableStateOf(runCatching { SaveCodec.decode(store.read()) }.getOrDefault(emptyList()))
+        val library = remember {
+            runCatching { SaveCodec.read(store.read()) }.getOrDefault(SaveLibrary(emptyList(), emptyList()))
         }
+        var saves by remember { mutableStateOf(library.saves) }
+        var loadProblem by remember { mutableStateOf<String?>(null) }
         fun back() {
             if (stack.size > 1) stack.removeAt(stack.lastIndex)
         }
-        fun store(updated: List<SavedWorld>) {
-            saves = updated
-            store.write(SaveCodec.encode(updated))
+        fun store(updated: List<SavedWorld>): Boolean {
+            val written = runCatching { store.write(SaveCodec.encode(updated, library.unreadable)) }.isSuccess
+            if (written) saves = updated
+            return written
         }
         fun open(session: SandboxSession) {
             stack += Screen.Sandbox(session)
@@ -99,19 +105,29 @@ fun App() {
             Screen.Lesson -> LessonScreen(onBack = ::back)
             Screen.Saved -> SavedScreen(
                 saves = saves,
-                onBack = ::back,
+                unreadable = library.unreadable.size,
+                problem = loadProblem,
+                onBack = {
+                    loadProblem = null
+                    back()
+                },
                 onLoad = { save ->
-                    stack += Screen.Loading
+                    loadProblem = null
+                    val loading = Screen.Loading()
+                    stack += loading
                     scope.launch {
                         val world = runCatching { withContext(Dispatchers.Default) { SaveCodec.restore(save) } }
+                        coroutineContext.ensureActive()
+                        if (stack.lastOrNull() !== loading) return@launch
                         back()
                         world.onSuccess { open(SandboxSession(save.config, initial = it, autoPlay = false)) }
+                        world.onFailure { loadProblem = "\"${save.name}\" could not be replayed on this device." }
                     }
                 },
                 onDelete = { save -> store(saves - save) },
             )
             Screen.Model -> ModelInfoScreen(onBack = ::back)
-            Screen.Loading -> Box(Modifier.fillMaxSize().background(Tone.Ink), contentAlignment = Alignment.Center) {
+            is Screen.Loading -> Box(Modifier.fillMaxSize().background(Tone.Ink), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Tone.Sun)
             }
             is Screen.Sandbox -> SandboxScreen(

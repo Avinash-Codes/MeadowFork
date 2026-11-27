@@ -30,8 +30,9 @@ private val modelSections = listOf(
         "Time and space",
         listOf(
             "The world advances one hour at a time. Hunger, thirst and movement run on real hours and days.",
-            "Seasons and life histories are compressed: one model year lasts ${Eco.YEAR_DAYS} days, and pregnancy, " +
-                "growing up and lifespan are scaled by the same factor. This lets several generations fit in a lesson.",
+            "Seasons and life histories are compressed: one model year lasts ${Eco.YEAR_DAYS} days, and the time " +
+                "between births, growing up and lifespan are scaled by the same factor. Pregnancy is not a separate " +
+                "stage. This lets several generations fit in a lesson.",
             "Because animals still eat a daily ration, prey renew about nine times faster relative to what predators " +
                 "eat than in nature. That is what lets a few dozen animals stand in for herds of hundreds, and it " +
                 "also makes populations swing faster and harder than real ones. Read results as directions, " +

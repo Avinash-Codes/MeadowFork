@@ -19,7 +19,10 @@ class AnimalModel(
     val tailRest: Float = 0f,
     val tailSwing: Float = 0f,
     val hop: Float = 0f,
+    val rest: RestStyle = RestStyle.Lie,
 )
+
+enum class RestStyle { Lie, Sphinx, Stand }
 
 private class LegStyle(
     val color: Int,
@@ -97,6 +100,7 @@ object AnimalModels {
             centerHeight = 0.27f,
             shadowRadius = 0.26f,
             legHeight = 0.17f,
+            headPitch = 1.4f,
         )
     }
 
@@ -143,8 +147,10 @@ object AnimalModels {
             centerHeight = 0.36f,
             shadowRadius = 0.32f,
             legHeight = 0.28f,
+            headPitch = 1.3f,
             tailRest = -0.3f,
             tailSwing = 0.12f,
+            rest = RestStyle.Sphinx,
         )
     }
 
@@ -197,15 +203,16 @@ object AnimalModels {
             centerHeight = 0.43f,
             shadowRadius = 0.42f,
             legHeight = 0.3f,
-            headPitch = 0.7f,
+            headPitch = 1.4f,
             tailSwing = 0.15f,
+            rest = RestStyle.Sphinx,
         )
     }
 
     private fun buildElephant(): AnimalModel {
         val grey = opaque(0x8E9097)
         val dark = opaque(0x787A82)
-        val ear = opaque(0x9A8F96)
+        val ear = opaque(0x83868E)
         val tusk = opaque(0xF1EBD6)
         val random = Random(41)
         val body = MeshBuilder().apply {
@@ -256,6 +263,7 @@ object AnimalModels {
             legHeight = 0.54f,
             headPitch = 0.12f,
             tailSwing = 0.2f,
+            rest = RestStyle.Stand,
         )
     }
 
@@ -270,7 +278,7 @@ object AnimalModels {
             limb(Vec3(0f, 0.6f, 0.27f), Vec3(0f, 0.68f, 0.33f), 0.09f, 0.085f, white, sides = 6, caps = false)
             limb(Vec3(0f, 0.68f, 0.33f), Vec3(0f, 0.72f, 0.36f), 0.085f, 0.08f, black, sides = 6, caps = false)
             limb(Vec3(0f, 0.72f, 0.36f), Vec3(0f, 0.8f, 0.42f), 0.08f, 0.068f, white, sides = 6, caps = false)
-            box(Vec3(-0.014f, 0.7f, 0.24f), Vec3(0.014f, 0.94f, 0.38f), black)
+            limb(Vec3(0f, 0.66f, 0.23f), Vec3(0f, 0.9f, 0.39f), 0.022f, 0.016f, black, sides = 4)
             box(Vec3(-0.058f, 0.77f, 0.38f), Vec3(0.058f, 0.88f, 0.6f), white)
             box(Vec3(-0.06f, 0.8f, 0.45f), Vec3(0.06f, 0.83f, 0.49f), black)
             blob(Vec3(0f, 0.795f, 0.62f), Vec3(0.052f, 0.045f, 0.05f), black, null, rings = 2, sides = 5)
@@ -303,8 +311,9 @@ object AnimalModels {
             centerHeight = 0.53f,
             shadowRadius = 0.42f,
             legHeight = 0.37f,
-            headPitch = 1f,
+            headPitch = 1.6f,
             tailSwing = 0.3f,
+            rest = RestStyle.Stand,
         )
     }
 
@@ -332,8 +341,9 @@ object AnimalModels {
                     0.008f,
                     horn,
                     sides = 4,
+                    caps = false,
                 )
-                limb(Vec3(side * 0.04f, 0.75f, 0.2f), Vec3(side * 0.03f, 0.83f, 0.23f), 0.008f, 0.003f, horn, sides = 4)
+                tine(Vec3(side * 0.04f, 0.75f, 0.2f), Vec3(side * 0.03f, 0.83f, 0.23f), 0.008f, 0.003f, horn)
                 box(Vec3(side * 0.035f - 0.022f, 0.63f, 0.21f), Vec3(side * 0.035f + 0.022f, 0.66f, 0.24f), tan)
             }
             eyes(Vec3(0f, 0.625f, 0.285f), 0.035f)
@@ -361,7 +371,7 @@ object AnimalModels {
             centerHeight = 0.37f,
             shadowRadius = 0.26f,
             legHeight = 0.28f,
-            headPitch = 1f,
+            headPitch = 1.55f,
             tailSwing = 0.5f,
         )
     }
@@ -387,10 +397,10 @@ object AnimalModels {
             eyes(Vec3(0f, 0.9f, 0.42f), 0.05f)
             if (antlers) {
                 for (side in listOf(-1f, 1f)) {
-                    limb(Vec3(side * 0.03f, 0.93f, 0.36f), Vec3(side * 0.14f, 1.2f, 0.28f), 0.014f, 0.008f, antler, 4)
-                    limb(Vec3(side * 0.08f, 1.05f, 0.32f), Vec3(side * 0.1f, 1.14f, 0.44f), 0.01f, 0.004f, antler, 4)
-                    limb(Vec3(side * 0.12f, 1.15f, 0.29f), Vec3(side * 0.22f, 1.24f, 0.32f), 0.009f, 0.004f, antler, 4)
-                    limb(Vec3(side * 0.13f, 1.17f, 0.28f), Vec3(side * 0.12f, 1.29f, 0.22f), 0.008f, 0.003f, antler, 4)
+                    tine(Vec3(side * 0.03f, 0.93f, 0.36f), Vec3(side * 0.14f, 1.2f, 0.28f), 0.014f, 0.008f, antler)
+                    tine(Vec3(side * 0.08f, 1.05f, 0.32f), Vec3(side * 0.1f, 1.14f, 0.44f), 0.01f, 0.004f, antler)
+                    tine(Vec3(side * 0.12f, 1.15f, 0.29f), Vec3(side * 0.22f, 1.24f, 0.32f), 0.009f, 0.004f, antler)
+                    tine(Vec3(side * 0.13f, 1.17f, 0.28f), Vec3(side * 0.12f, 1.29f, 0.22f), 0.008f, 0.003f, antler)
                 }
             }
         }.build()
@@ -417,7 +427,7 @@ object AnimalModels {
             centerHeight = 0.53f,
             shadowRadius = 0.4f,
             legHeight = 0.41f,
-            headPitch = 0.95f,
+            headPitch = 1.9f,
             tailSwing = 0.3f,
         )
     }
@@ -471,7 +481,7 @@ object AnimalModels {
             centerHeight = 0.13f,
             shadowRadius = 0.16f,
             legHeight = 0.06f,
-            headPitch = 0.6f,
+            headPitch = 0.7f,
             hop = 1f,
         )
     }
@@ -486,7 +496,8 @@ object AnimalModels {
         }.build()
         val head = MeshBuilder().apply {
             blob(Vec3(0f, 0.3f, 0.22f), Vec3(0.062f, 0.055f, 0.06f), orange, null, rings = 2, sides = 6)
-            limb(Vec3(0f, 0.285f, 0.25f), Vec3(0f, 0.27f, 0.38f), 0.034f, 0.014f, white, sides = 5)
+            limb(Vec3(0f, 0.29f, 0.25f), Vec3(0f, 0.275f, 0.38f), 0.034f, 0.015f, orange, sides = 5)
+            blob(Vec3(0f, 0.262f, 0.3f), Vec3(0.03f, 0.018f, 0.06f), white, null, rings = 1, sides = 5)
             blob(Vec3(0f, 0.275f, 0.38f), Vec3(0.012f, 0.01f, 0.01f), dark, null, rings = 1, sides = 4)
             frustum(Vec3(-0.038f, 0.34f, 0.2f), 0.03f, 0f, 0.09f, 4, dark)
             frustum(Vec3(0.038f, 0.34f, 0.2f), 0.03f, 0f, 0.09f, 4, dark)
@@ -509,9 +520,10 @@ object AnimalModels {
             centerHeight = 0.25f,
             shadowRadius = 0.24f,
             legHeight = 0.16f,
-            headPitch = 0.8f,
+            headPitch = 1.4f,
             tailRest = -0.2f,
             tailSwing = 0.1f,
+            rest = RestStyle.Sphinx,
         )
     }
 
@@ -523,6 +535,9 @@ object AnimalModels {
             box(Vec3(-0.1f, 0.05f, z - 0.012f), Vec3(0.1f, 0.075f, z + 0.012f), bone)
         }
     }.build()
+
+    private fun MeshBuilder.tine(from: Vec3, to: Vec3, fromRadius: Float, toRadius: Float, color: Int) =
+        limb(from, to, fromRadius, toRadius, color, sides = 4, caps = false)
 
     private fun MeshBuilder.eyes(center: Vec3, spread: Float, color: Int = eye) {
         for (side in listOf(-1f, 1f)) {
@@ -552,8 +567,8 @@ object AnimalModels {
             val knee = Vec3(x, height * 0.48f, z - bend)
             val ankle = Vec3(x, height * 0.1f, z)
             val mesh = MeshBuilder().apply {
-                limb(top, knee, thick * 1.35f, thick * 0.85f, style.color, sides = 5, caps = false)
-                limb(knee, ankle, thick * 0.85f, thick * 0.72f, style.color, sides = 5, caps = false)
+                limb(top, knee, thick * 1.35f, thick * 0.85f, style.color, sides = 4, caps = false)
+                limb(knee, ankle, thick * 0.85f, thick * 0.72f, style.color, sides = 4, caps = false)
                 style.band?.let {
                     limb(
                         Vec3(x, height * 0.62f, z - bend * 0.7f),
@@ -561,7 +576,7 @@ object AnimalModels {
                         thick,
                         thick * 0.9f,
                         it,
-                        sides = 5,
+                        sides = 4,
                         caps = false,
                     )
                 }
@@ -571,7 +586,8 @@ object AnimalModels {
                     thick * 0.78f,
                     thick * 0.95f,
                     style.foot ?: style.color,
-                    sides = 5,
+                    sides = 4,
+                    caps = false,
                 )
             }.build()
             AnimalPart(kind, mesh, height, z)

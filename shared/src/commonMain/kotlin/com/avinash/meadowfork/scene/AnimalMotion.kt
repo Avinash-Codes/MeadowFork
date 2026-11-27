@@ -57,6 +57,7 @@ object AnimalMotion {
                 ),
                 fallen = fallen,
                 alpha = alpha,
+                alive = death == null || fallen == 0f,
             )
         }
         if (to != null) {

@@ -25,9 +25,10 @@ fun MeadowScene(
     modifier: Modifier = Modifier,
     insetTop: Float = 0f,
     insetBottom: Float = 0f,
+    reducedMotion: Boolean = false,
 ) {
     val content = remember(source) { LessonSceneContent(source) }
-    Scene3D(content, camera, description, modifier, insetTop, insetBottom)
+    Scene3D(content, camera, description, modifier, insetTop, insetBottom, reducedMotion = reducedMotion)
 }
 
 class LessonSceneContent(private val source: SceneSource) : SceneContent {
@@ -55,13 +56,13 @@ class LessonSceneContent(private val source: SceneSource) : SceneContent {
         renderer.submitStatic(scenery.props, renderer.objects)
         renderer.submitStatic(tiles.second, renderer.objects)
         scenery.clouds.forEachIndexed { index, cloud ->
-            val drift = (pass.time * 0.3f + index * 14f) % 44f - 22f
+            val drift = (pass.decorativeTime * 0.3f + index * 14f) % 44f - 22f
             placement.setPlacement(drift, 9.5f + index * 1.2f, -19f + index * 2.5f, 0.3f * index, 0f, 1.2f)
             renderer.submitMesh(cloud, placement, renderer.objects)
         }
         val selected = source.selectedAnimal
         for (pose in AnimalMotion.poses(from, to, fraction)) {
-            pass.painter.draw(renderer, pose, pass.time, pose.key == selected, pass.camera)
+            pass.painter.draw(renderer, pose, pass.time, pose.key == selected, pass.camera, !pass.reducedMotion)
         }
     }
 
