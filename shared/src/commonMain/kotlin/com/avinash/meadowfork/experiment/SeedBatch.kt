@@ -55,7 +55,7 @@ data class BatchSummary(
     }
 }
 
-fun pairedOutcome(seed: Long, forkDay: Int = 28, endDay: Int = forkDay + 70): PairedOutcome {
+fun pairedOutcome(seed: Long, forkDay: Int = 28, endDay: Int = forkDay + COMPARISON_DAYS): PairedOutcome {
     val run = forkMeadow(seed, forkDay, endDay)
     val baseline = run.totals(Branch.Baseline)
     val removal = run.totals(Branch.Comparison)

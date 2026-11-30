@@ -63,4 +63,18 @@ data class DayEvents(
     val wolvesRemoved: Int = 0,
 )
 
-data class Snapshot(val world: WorldState, val events: DayEvents = DayEvents())
+enum class DeathCause { Eaten, Starved }
+
+data class Death(val tile: Int, val cause: DeathCause, val predator: AnimalId? = null)
+
+data class DayActivity(
+    val grazed: Set<AnimalId> = emptySet(),
+    val deaths: Map<AnimalId, Death> = emptyMap(),
+    val born: Set<AnimalId> = emptySet(),
+)
+
+data class Snapshot(
+    val world: WorldState,
+    val events: DayEvents = DayEvents(),
+    val activity: DayActivity = DayActivity(),
+)

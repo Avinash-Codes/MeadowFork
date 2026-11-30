@@ -17,12 +17,25 @@ object KeyedRandom {
         return x xor (x shr 31)
     }
 
-    fun draw(seed: Long, day: Int, purpose: DrawPurpose, entity: List<Int>, bound: Int): Int {
+    fun draw(seed: Long, day: Int, purpose: DrawPurpose, entity: List<Int>, bound: Int): Int =
+        draw(seed, day, purpose.code, entity, bound)
+
+    fun draw(seed: Long, day: Int, purposeCode: Int, entity: List<Int>, bound: Int): Int {
         require(seed >= 0 && day >= 0 && bound > 0 && entity.all { it >= 0 })
         var state = mix(seed.toULong() + GAMMA)
-        for (part in listOf(day, purpose.code, entity.size) + entity) {
+        for (part in listOf(day, purposeCode, entity.size) + entity) {
             state = mix((state xor part.toULong()) + GAMMA)
         }
+        return (state % bound.toULong()).toInt()
+    }
+
+    fun roll(seed: Long, tick: Int, purposeCode: Int, id: Int, salt: Int, bound: Int): Int {
+        var state = mix(seed.toULong() + GAMMA)
+        state = mix((state xor tick.toULong()) + GAMMA)
+        state = mix((state xor purposeCode.toULong()) + GAMMA)
+        state = mix((state xor 2uL) + GAMMA)
+        state = mix((state xor id.toULong()) + GAMMA)
+        state = mix((state xor salt.toULong()) + GAMMA)
         return (state % bound.toULong()).toInt()
     }
 }
