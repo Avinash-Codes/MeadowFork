@@ -19,6 +19,7 @@ object Tone {
     val Dune = Color(0xFFEDE3C8)
     val Sun = Color(0xFFF2A541)
     val Clay = Color(0xFFC8553D)
+    val Error = Color(0xFF9F2D20)
     val Sky = Color(0xFF5FAFD8)
     val Glass = Color(0xD912241B)
     val GlassSoft = Color(0x9912241B)
@@ -65,6 +66,7 @@ private val MeadowColors = lightColorScheme().copy(
     secondaryContainer = Color(0xFFF7E3C1),
     onSecondaryContainer = Color(0xFF3D2A07),
     tertiary = Tone.Clay,
+    error = Tone.Error,
     background = Tone.Sand,
     onBackground = Tone.Ink,
     surface = Tone.Sand,

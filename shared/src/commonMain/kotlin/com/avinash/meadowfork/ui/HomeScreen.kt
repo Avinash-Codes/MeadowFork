@@ -11,13 +11,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +43,8 @@ import com.avinash.meadowfork.scene.OrbitCamera
 import com.avinash.meadowfork.scene.Scene3D
 import com.avinash.meadowfork.scene.Vec3
 import com.avinash.meadowfork.scene.WorldSceneContent
+
+internal val homeCopyBacking = Tone.Ink.copy(alpha = 0.70f)
 
 @Composable
 fun HomeScreen(
@@ -74,28 +80,31 @@ fun HomeScreen(
                 Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight).fillMaxWidth(),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(
-                    Modifier.fillMaxWidth().background(
-                        Brush.verticalGradient(
-                            0f to Tone.Ink.copy(alpha = 0.86f),
-                            0.72f to Tone.Ink.copy(alpha = 0.66f),
-                            1f to Color.Transparent,
+                Column(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.fillMaxWidth().background(
+                            Brush.verticalGradient(listOf(Tone.Ink.copy(alpha = 0.86f), homeCopyBacking)),
+                        ).statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 20.dp),
+                    ) {
+                        Text("MEADOWFORK", style = MaterialTheme.typography.labelSmall, color = Tone.Sun)
+                        Text(
+                            "Build a living world.",
+                            style = MaterialTheme.typography.displaySmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(top = 6.dp).semantics { heading() },
+                        )
+                        Text(
+                            "Choose a habitat, release its wildlife and watch what unfolds. " +
+                                "Then change one thing and compare.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    Box(
+                        Modifier.fillMaxWidth().height(40.dp).background(
+                            Brush.verticalGradient(listOf(homeCopyBacking, Color.Transparent)),
                         ),
-                    ).statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 40.dp),
-                ) {
-                    Text("MEADOWFORK", style = MaterialTheme.typography.labelSmall, color = Tone.Sun)
-                    Text(
-                        "Build a living world.",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = Color.White,
-                        modifier = Modifier.padding(top = 6.dp).semantics { heading() },
-                    )
-                    Text(
-                        "Choose a habitat, release its wildlife and watch what unfolds. " +
-                            "Then change one thing and compare.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White,
-                        modifier = Modifier.padding(top = 8.dp),
                     )
                 }
                 Column(
@@ -167,6 +176,10 @@ fun HomeScreen(
                 }
             }
         }
+        Box(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars).background(Tone.Ink),
+        )
     }
 }
 

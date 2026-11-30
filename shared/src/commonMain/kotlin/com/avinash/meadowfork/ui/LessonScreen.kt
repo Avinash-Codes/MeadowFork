@@ -3,8 +3,10 @@ package com.avinash.meadowfork.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -12,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +43,7 @@ private const val SELECTED_DISTANCE = 10f
 @Composable
 fun LessonScreen(onBack: () -> Unit) {
     val reducedMotion = prefersReducedMotion()
+    val largeText = LocalDensity.current.fontScale > 1.15f
     val lesson = remember { LessonState(reducedMotion = reducedMotion) }
     val camera = remember { OrbitCamera() }
     val scope = rememberCoroutineScope()
@@ -53,45 +57,73 @@ fun LessonScreen(onBack: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         val world = lesson.snapshot(lesson.branch).world
-        MeadowScene(
-            source = lesson,
-            camera = camera,
-            description = "${if (lesson.run == null) "Meadow" else lesson.branch.label} on day ${lesson.day}: " +
-                "${world.sheep.size} sheep, ${world.wolves.size} wolves, ${grassText(world.readyGrass)} ready grass",
-            modifier = Modifier.fillMaxSize(),
-            insetTop = headerHeight.toFloat(),
-            insetBottom = panelHeight.toFloat(),
-            reducedMotion = reducedMotion,
-        )
-        Column(
-            Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }.statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HeaderBar(lesson, onBack = onBack, onResetView = camera::reset, onRules = { showRules = true })
-            PopulationCards(lesson)
-        }
-        lesson.selectedAnimal?.let { id ->
-            Box(
-                Modifier.align(Alignment.BottomStart)
-                    .padding(
-                        start = 12.dp,
-                        end = 12.dp,
-                        bottom = with(LocalDensity.current) { panelHeight.toDp() } + 8.dp,
-                    ),
+        if (largeText) {
+            Column(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                InspectorCard(lesson.inspect(id)) {
-                    lesson.selectAnimal(null)
-                    camera.reset()
+                HeaderBar(lesson, onBack = onBack, onResetView = camera::reset, onRules = { showRules = true })
+                PopulationCards(lesson)
+                MeadowScene(
+                    source = lesson,
+                    camera = camera,
+                    description = "${if (lesson.run == null) "Meadow" else lesson.branch.label} on day ${lesson.day}: " +
+                        "${world.sheep.size} sheep, ${world.wolves.size} wolves, ${grassText(world.readyGrass)} ready grass",
+                    modifier = Modifier.fillMaxWidth().height(240.dp),
+                    reducedMotion = reducedMotion,
+                    allowOneFingerOrbit = false,
+                )
+                lesson.selectedAnimal?.let { id ->
+                    InspectorCard(lesson.inspect(id)) {
+                        lesson.selectAnimal(null)
+                        camera.reset()
+                    }
+                }
+                ExperimentPanel(lesson, onFork = { scope.launch { lesson.fork() } },
+                    onForkAgain = { scope.launch { lesson.forkAgain() } })
+            }
+        } else {
+            MeadowScene(
+                source = lesson,
+                camera = camera,
+                description = "${if (lesson.run == null) "Meadow" else lesson.branch.label} on day ${lesson.day}: " +
+                    "${world.sheep.size} sheep, ${world.wolves.size} wolves, ${grassText(world.readyGrass)} ready grass",
+                modifier = Modifier.fillMaxSize(),
+                insetTop = headerHeight.toFloat(),
+                insetBottom = panelHeight.toFloat(),
+                reducedMotion = reducedMotion,
+            )
+            Column(
+                Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }.statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HeaderBar(lesson, onBack = onBack, onResetView = camera::reset, onRules = { showRules = true })
+                PopulationCards(lesson)
+            }
+            lesson.selectedAnimal?.let { id ->
+                Box(
+                    Modifier.align(Alignment.BottomStart)
+                        .padding(
+                            start = 12.dp,
+                            end = 12.dp,
+                            bottom = with(LocalDensity.current) { panelHeight.toDp() } + 8.dp,
+                        ),
+                ) {
+                    InspectorCard(lesson.inspect(id)) {
+                        lesson.selectAnimal(null)
+                        camera.reset()
+                    }
                 }
             }
+            ExperimentPanel(
+                lesson = lesson,
+                onFork = { scope.launch { lesson.fork() } },
+                onForkAgain = { scope.launch { lesson.forkAgain() } },
+                modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { panelHeight = it.height },
+            )
         }
-        ExperimentPanel(
-            lesson = lesson,
-            onFork = { scope.launch { lesson.fork() } },
-            onForkAgain = { scope.launch { lesson.forkAgain() } },
-            modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { panelHeight = it.height },
-        )
     }
 
     val run = lesson.run

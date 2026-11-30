@@ -32,8 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.avinash.meadowfork.ecology.DayRecord
@@ -139,7 +141,13 @@ private fun SpeciesHealth(session: SandboxSession, traits: Traits) {
     val totals = Insights.totals(world, 0).of(traits.id)
     Column(
         Modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .clickable(onClickLabel = if (open) "Hide details" else "Show births and deaths") { open = !open }
+            .clickable(
+                role = Role.Button,
+                onClickLabel = if (open) "Hide births and deaths" else "Show births and deaths",
+            ) {
+                open = !open
+            }
+            .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -278,12 +286,27 @@ private fun Comparison(session: SandboxSession) {
             }
         }
         val from = original.history.indexOfFirst { it.day >= forkDay }.coerceAtLeast(0)
+        val originalDays = original.history.drop(from)
+        val changedDays = changed.history.drop(from)
+        val originalValues = originalDays.map { it.metric(metric) }
+        val changedValues = changedDays.map { it.metric(metric) }
+        val metricLabel = when (metric) {
+            "grass" -> "Grass in tonnes"
+            "water" -> "Water in cubic metres"
+            else -> SpeciesCatalog.find(metric)?.plural ?: metric
+        }
         TrendChart(
             series = listOf(
-                Series("Original", Tone.Muted, original.history.drop(from).map { it.metric(metric) }),
-                Series("Changed", Tone.Clay, changed.history.drop(from).map { it.metric(metric) }),
+                Series("Original", Tone.Muted, originalValues),
+                Series("Changed", Tone.Clay, changedValues),
             ),
-            description = "Original and changed world from day $forkDay",
+            description = comparisonChartDescription(
+                metricLabel,
+                originalDays.firstOrNull()?.day ?: forkDay,
+                originalDays.lastOrNull()?.day ?: today,
+                originalValues,
+                changedValues,
+            ),
             maxValue = null,
         )
 
@@ -393,7 +416,7 @@ private fun RepeatPanel(session: SandboxSession, species: List<Traits>) {
                             "of ${differences.size}",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    DotStrip(differences, Tone.of(traits.id))
+                    DotStrip(differences, Tone.of(traits.id), traits.plural)
                 }
             }
             if (session.repeatDay != today) {
@@ -406,10 +429,19 @@ private fun RepeatPanel(session: SandboxSession, species: List<Traits>) {
 }
 
 @Composable
-private fun DotStrip(values: List<Int>, color: Color) {
+private fun DotStrip(values: List<Int>, color: Color, label: String) {
     val reach = values.maxOfOrNull { abs(it) }?.coerceAtLeast(1) ?: 1
     val axis = MaterialTheme.colorScheme.outline
-    Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+    Canvas(
+        Modifier.fillMaxWidth().height(22.dp).semantics {
+            contentDescription = if (values.isEmpty()) {
+                "$label. No seed results yet."
+            } else {
+                "$label, changed minus original per seed: " +
+                    values.joinToString { if (it > 0) "+$it" else "$it" }
+            }
+        },
+    ) {
         val middle = size.width / 2f
         drawLine(axis, Offset(middle, 0f), Offset(middle, size.height), 1.dp.toPx())
         drawLine(
@@ -424,6 +456,23 @@ private fun DotStrip(values: List<Int>, color: Color) {
             drawCircle(color, 4.dp.toPx(), Offset(x, y))
         }
     }
+}
+
+internal fun comparisonChartDescription(
+    measure: String,
+    firstDay: Int,
+    lastDay: Int,
+    original: List<Int>,
+    changed: List<Int>,
+): String {
+    if (original.isEmpty() && changed.isEmpty()) return "$measure. No daily samples yet."
+    fun describe(label: String, values: List<Int>): String = if (values.isEmpty()) {
+        "$label: no daily samples"
+    } else {
+        "$label: ${values.first()} to ${values.last()}, range ${values.min()} to ${values.max()}"
+    }
+    return "$measure, days $firstDay to $lastDay. ${describe("Original", original)}. " +
+        "${describe("Changed", changed)}."
 }
 
 private fun tonnes(kilograms: Int): String = "${kilograms / 1000}.${kilograms % 1000 / 100} t"

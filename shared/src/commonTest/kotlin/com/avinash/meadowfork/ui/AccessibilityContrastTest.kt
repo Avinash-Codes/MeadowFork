@@ -8,6 +8,19 @@ import kotlin.test.assertTrue
 
 class AccessibilityContrastTest {
     @Test
+    fun saveErrorsMeetNormalTextContrastOnLightPanels() {
+        for (surface in lightSurfaces) {
+            assertTrue(contrast(Tone.Error, surface) >= 4.5f, "Save error text contrast on $surface")
+        }
+    }
+
+    @Test
+    fun homeCopyKeepsNormalTextContrastEvenOverTheBrightestBackdrop() {
+        val brightestFill = homeCopyBacking.compositeOver(Color.White)
+        assertTrue(contrast(Color.White, brightestFill) >= 4.5f, "Home copy loses contrast at its lightest backing")
+    }
+
+    @Test
     fun smallSecondaryTextMeetsNormalTextContrastOnEveryLightSurface() {
         for (surface in lightSurfaces) {
             assertTrue(contrast(Tone.Muted, surface) >= 4.5f, "Secondary text contrast on $surface")

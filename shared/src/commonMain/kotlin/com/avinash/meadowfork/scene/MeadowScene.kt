@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.avinash.meadowfork.simulation.AnimalId
+import com.avinash.meadowfork.simulation.MeadowRules
 import com.avinash.meadowfork.simulation.Snapshot
 
 interface SceneSource {
@@ -26,9 +27,11 @@ fun MeadowScene(
     insetTop: Float = 0f,
     insetBottom: Float = 0f,
     reducedMotion: Boolean = false,
+    allowOneFingerOrbit: Boolean = true,
 ) {
     val content = remember(source) { LessonSceneContent(source) }
-    Scene3D(content, camera, description, modifier, insetTop, insetBottom, reducedMotion = reducedMotion)
+    Scene3D(content, camera, description, modifier, insetTop, insetBottom,
+        reducedMotion = reducedMotion, allowOneFingerOrbit = allowOneFingerOrbit)
 }
 
 class LessonSceneContent(private val source: SceneSource) : SceneContent {
@@ -40,10 +43,52 @@ class LessonSceneContent(private val source: SceneSource) : SceneContent {
     override val skyTop: Int get() = Lighting.skyTop
     override val skyHorizon: Int get() = Lighting.skyHorizon
     override val selectedKey: Any? get() = source.selectedAnimal
+    override val canInspectAnimals: Boolean get() = inspectableAnimals().isNotEmpty()
+    override val inspectedAnimalDescription: String
+        get() {
+            val animals = inspectableAnimals()
+            if (animals.isEmpty()) return "No living animals are visible in the lesson."
+            val selected = source.selectedAnimal ?: return "${animals.size} living animals are visible. Select an animal to inspect it."
+            val index = animals.indexOf(selected)
+            if (index < 0) return "The selected animal is no longer visible."
+            val (from, to) = source.visibleDays() ?: return "No animal snapshot is available."
+            val preferNext = to != null && source.playhead - from.world.day >= 1f
+            val snapshots = if (preferNext) listOfNotNull(to, from) else listOfNotNull(from, to)
+            for (snapshot in snapshots) {
+                val animal = (snapshot.world.sheep + snapshot.world.wolves).firstOrNull { it.id == selected } ?: continue
+                val species = animal.species.name.lowercase().replaceFirstChar(Char::uppercaseChar)
+                return "Animal ${index + 1} of ${animals.size}. $species. Energy ${animal.energy} of ${MeadowRules.MAX_ENERGY} " +
+                    "in the day ${snapshot.world.day} snapshot."
+            }
+            return "The selected animal is no longer available."
+        }
 
     override fun advance(seconds: Float) = source.advance(seconds)
 
     override fun select(key: Any?) = source.selectAnimal(key as? AnimalId)
+
+    override fun inspectNextAnimal(): Boolean = inspectAnimal(1)
+
+    override fun inspectPreviousAnimal(): Boolean = inspectAnimal(-1)
+
+    private fun inspectAnimal(direction: Int): Boolean {
+        val animals = inspectableAnimals()
+        if (animals.isEmpty()) return false
+        val current = animals.indexOf(source.selectedAnimal)
+        val next = if (current < 0) {
+            if (direction > 0) 0 else animals.lastIndex
+        } else {
+            (current + direction).mod(animals.size)
+        }
+        source.selectAnimal(animals[next])
+        return true
+    }
+
+    private fun inspectableAnimals(): List<AnimalId> {
+        val (from, to) = source.visibleDays() ?: return emptyList()
+        return AnimalMotion.poses(from, to, source.playhead - from.world.day)
+            .filter { it.alive && it.alpha > 0.5f }.map { it.key as AnimalId }.distinct().sorted()
+    }
 
     override fun draw(pass: ScenePass) {
         val (from, to) = source.visibleDays() ?: return

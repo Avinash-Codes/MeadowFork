@@ -49,8 +49,8 @@ object AnimalMotion {
                 z = z,
                 headingX = if (moved) endX - startX else 0f,
                 headingZ = if (moved) endZ - startZ else 0f,
-                gait = if (walking) (if (hunting) 2f else 1f) else 0f,
-                headDown = maxOf(
+                gait = if (walking && fallen == 0f) (if (hunting) 2f else 1f) else 0f,
+                headDown = if (fallen > 0f) 0f else maxOf(
                     if (grazedBefore) 1f - smooth(t / 0.18f) else 0f,
                     if (grazesNext) smooth((t - 0.66f) / 0.2f) else 0f,
                     if (hunting) bump(t, 0.5f, 0.8f) * 0.7f else 0f,

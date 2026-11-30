@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -26,8 +27,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
@@ -245,27 +248,38 @@ fun SavedScreen(
     onBack: () -> Unit,
     onLoad: (SavedWorld) -> Unit,
     onDelete: (SavedWorld) -> Unit,
+    onRetry: (() -> Unit)? = null,
 ) {
     ScreenScaffold("My ecosystems", "Saved on this device", onBack) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Tone.Clay) }
+            problem?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            if (onRetry != null) {
+                OutlinedButton(onClick = onRetry) { Text("Try reading saved worlds again") }
+            }
             if (unreadable > 0) {
                 Text(
                     if (unreadable == 1) {
-                        "One saved world was made by another version of MeadowFork and cannot be opened here. " +
+                        "One saved world has unreadable data or uses another version and cannot be opened here. " +
                             "It is kept unchanged."
                     } else {
-                        "$unreadable saved worlds were made by another version of MeadowFork and cannot be opened " +
+                        "$unreadable saved worlds have unreadable data or use another version and cannot be opened " +
                             "here. They are kept unchanged."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (saves.isEmpty()) {
+            if (saves.isEmpty() && onRetry == null) {
                 Column(
                     Modifier.fillMaxWidth().clip(CardShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(24.dp),
@@ -273,7 +287,10 @@ fun SavedScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Glyph(GlyphKind.Save, Tone.Leaf, size = 30.dp)
-                    Text("Nothing saved yet", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (unreadable > 0) "No readable saved worlds" else "Nothing saved yet",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                     Text(
                         "Open a world, tap More and choose Save. It will appear here with its day and history.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -281,7 +298,9 @@ fun SavedScreen(
                     )
                 }
             }
-            for (save in saves) SavedCard(save, onLoad = { onLoad(save) }, onDelete = { onDelete(save) })
+            if (onRetry == null) {
+                for (save in saves) SavedCard(save, onLoad = { onLoad(save) }, onDelete = { onDelete(save) })
+            }
         }
     }
 }
@@ -320,7 +339,7 @@ private fun SavedCard(save: SavedWorld, onLoad: () -> Unit, onDelete: () -> Unit
                     Text(
                         "Saved with an older species catalog, so it may replay differently.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Tone.Clay,
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
             }

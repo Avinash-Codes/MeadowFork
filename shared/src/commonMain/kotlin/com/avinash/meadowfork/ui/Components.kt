@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,7 +39,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,7 +121,6 @@ fun Tag(text: String, color: Color, modifier: Modifier = Modifier, filled: Boole
         text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
         color = readableTagForeground(background.compositeOver(MaterialTheme.colorScheme.surface)),
-        maxLines = 1,
         modifier = modifier
             .clip(PillShape)
             .background(background)
@@ -133,20 +134,21 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier,
+        modifier = modifier.semantics { heading() },
     )
 }
 
 @Composable
-fun Stepper(count: Int, onChange: (Int) -> Unit, max: Int = 60, step: Int = 1) {
+fun Stepper(label: String, count: Int, onChange: (Int) -> Unit, max: Int = 60, step: Int = 1) {
     Row(
         Modifier.clip(PillShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RoundButton(
             GlyphKind.Minus,
-            "Fewer",
+            "Fewer ${label.lowercase()}",
             onClick = { onChange((count - step).coerceAtLeast(0)) },
+            modifier = Modifier.semantics { stateDescription = "$count selected" },
             background = Color.Transparent,
             tint = Tone.Ink,
             size = 40.dp,
@@ -155,13 +157,14 @@ fun Stepper(count: Int, onChange: (Int) -> Unit, max: Int = 60, step: Int = 1) {
         Text(
             "$count",
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.width(30.dp),
+            modifier = Modifier.widthIn(min = 30.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         RoundButton(
             GlyphKind.Plus,
-            "More",
+            "More ${label.lowercase()}",
             onClick = { onChange((count + step).coerceAtMost(max)) },
+            modifier = Modifier.semantics { stateDescription = "$count selected" },
             background = Color.Transparent,
             tint = Tone.Ink,
             size = 40.dp,
@@ -206,7 +209,8 @@ fun SpeciesRow(
         SpeciesPortrait(
             traits,
             Modifier.size(84.dp).clip(RoundedCornerShape(18.dp))
-                .clickable(role = Role.Button, onClickLabel = "About ${traits.plural}", onClick = onInfo),
+                .clickable(role = Role.Button, onClick = onInfo)
+                .semantics { contentDescription = "About ${traits.plural}" },
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.Top) {

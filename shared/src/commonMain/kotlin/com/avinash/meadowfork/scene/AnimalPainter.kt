@@ -32,7 +32,7 @@ class AnimalPose(
 }
 
 class AnimalPainter {
-    private class Motion(
+    internal class Motion(
         var yaw: Float,
         var headDown: Float,
         var rest: Float,
@@ -127,7 +127,7 @@ class AnimalPainter {
             }
         }
         val center = pose.y + model.centerHeight * pose.scale
-        if (pose.alpha > 0.5f && renderer.project(pose.x, center, pose.z, projected)) {
+        if (pose.alive && pose.alpha > 0.5f && renderer.project(pose.x, center, pose.z, projected)) {
             if (pickKeys.size == pickX.size) {
                 pickX = pickX.copyOf(pickX.size * 2)
                 pickY = pickY.copyOf(pickY.size * 2)
@@ -153,7 +153,7 @@ class AnimalPainter {
         return best
     }
 
-    private fun motionOf(pose: AnimalPose, time: Float): Motion {
+    internal fun motionOf(pose: AnimalPose, time: Float): Motion {
         val state = motions.getOrPut(pose.key) {
             Motion(
                 yaw = if (pose.headingX == 0f && pose.headingZ == 0f) {
@@ -167,7 +167,7 @@ class AnimalPainter {
                 restAt = time,
                 crouch = pose.crouch,
                 alert = pose.alert,
-                gait = pose.gait,
+                gait = 0f,
                 x = pose.x,
                 z = pose.z,
                 phase = pose.seed * 1.7f,
@@ -182,8 +182,13 @@ class AnimalPainter {
         val dz = pose.z - state.z
         state.x = pose.x
         state.z = pose.z
+        if (!pose.alive) {
+            state.gait = 0f
+            return state
+        }
         val moved = sqrt(dx * dx + dz * dz) / pose.scale
-        if (moved < 1f) {
+        val walking = moved > 0.00001f && pose.gait > 0f
+        if (walking) {
             val stride = pose.model.legHeight * 3.4f
             val cadence = if (pose.model.hop > 0f) 4.5f else 3.2f
             state.phase += minOf(moved / stride, dt * cadence) * 2f * PI.toFloat()
@@ -204,7 +209,9 @@ class AnimalPainter {
         if (time >= state.restAt) state.rest += (state.restGoal - state.rest) * minOf(1f, dt * 2.5f)
         state.crouch += (pose.crouch - state.crouch) * blend
         state.alert += (pose.alert - state.alert) * blend
-        state.gait += (pose.gait - state.gait) * minOf(1f, dt * 8f)
+        val targetGait = if (walking) pose.gait else 0f
+        state.gait += (targetGait - state.gait) * minOf(1f, dt * 8f)
+        if (abs(state.gait - targetGait) < 0.001f) state.gait = targetGait
         return state
     }
 

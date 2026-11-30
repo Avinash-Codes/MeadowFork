@@ -10,15 +10,22 @@ class QaFollowUpTest {
 
     private val savanna = Presets.all.first { it.id == "savanna-classic" }.config
 
-    private fun chargeCost(rules: Int, seed: Long): Pair<Boolean, Int> {
-        val founders = listOf("lion" to 1, "zebra" to 1)
+    private data class ChargeCost(val sprinted: Boolean, val energy: Int, val hydration: Int, val activity: Activity)
+
+    private fun chargeCost(
+        rules: Int,
+        seed: Long,
+        predatorId: String = "lion",
+        preyId: String = "zebra",
+    ): ChargeCost {
+        val founders = listOf(predatorId to 1, preyId to 1)
         val config = WorldConfig("charge", SpeciesCatalog.SAVANNA, seed, founders, rules = rules)
         val world = EcoEngine.create(config)
         world.tick = 22
         world.meanTemperature = 250
-        val lion = world.animals.first { it.species.id == "lion" }
-        val zebra = world.animals.first { it.species.id == "zebra" }
-        val reach = lion.species.hunting!!.chargeDistance
+        val hunter = world.animals.first { it.species.id == predatorId }
+        val prey = world.animals.first { it.species.id == preyId }
+        val reach = hunter.species.hunting!!.chargeDistance
         val (x, z) = (4000..17000 step 1000).flatMap { x -> (4000..20000 step 1000).map { x to it } }.first { (x, z) ->
             world.map.waterBodies.all {
                 val dx = (it.x - x).toDouble()
@@ -26,17 +33,18 @@ class QaFollowUpTest {
                 sqrt(dx * dx + dz * dz) > it.radius + 3500
             }
         }
-        lion.x = x
-        lion.z = z
-        zebra.x = x + reach
-        zebra.z = z
-        lion.targetId = zebra.id
-        lion.activity = Activity.Stalking
-        lion.energy = lion.species.maxEnergy / 4
-        lion.hydration = lion.species.maxHydration
-        val before = lion.energy
+        hunter.x = x
+        hunter.z = z
+        prey.x = x + reach
+        prey.z = z
+        hunter.targetId = prey.id
+        hunter.activity = Activity.Stalking
+        hunter.energy = hunter.species.maxEnergy / 4
+        hunter.hydration = hunter.species.maxHydration
+        val energy = hunter.energy
+        val hydration = hunter.hydration
         EcoEngine.step(world)
-        return lion.sprinted to before - lion.energy
+        return ChargeCost(hunter.sprinted, energy - hunter.energy, hydration - hunter.hydration, hunter.activity)
     }
 
     @Test
@@ -51,6 +59,26 @@ class QaFollowUpTest {
             charges++
         }
         assertEquals(20, charges)
+    }
+
+    @Test
+    fun everyPredatorPaysTheVersionedEnergyAndWaterCostForSuccessfulAndFailedCharges() {
+        for ((predatorId, preyId) in listOf("lion" to "zebra", "wolf" to "deer", "fox" to "rabbit")) {
+            val outcomes = mutableSetOf<Activity>()
+            for (seed in 1L..20L) {
+                val current = chargeCost(2, seed, predatorId, preyId)
+                val legacy = chargeCost(1, seed, predatorId, preyId)
+                val context = "$predatorId seed $seed ${current.activity}"
+                assertTrue(current.sprinted && legacy.sprinted, context)
+                assertEquals(legacy.activity, current.activity, context)
+                assertEquals(117, current.energy, context)
+                assertEquals(63, current.hydration, context)
+                assertEquals(if (legacy.activity == Activity.Feeding) 37 else 29, legacy.energy, context)
+                assertEquals(42, legacy.hydration, context)
+                outcomes += current.activity
+            }
+            assertEquals(setOf(Activity.Feeding, Activity.Resting), outcomes, predatorId)
+        }
     }
 
     @Test
@@ -110,7 +138,7 @@ class QaFollowUpTest {
         val dayZeroBirths = world.history.first().species.sumOf { it.births }
         val recorded = world.history.sumOf { day -> day.species.sumOf { it.births } }
         assertEquals(recorded, totals.species.sumOf { it.births })
-        assertTrue(dayZeroBirths >= 0)
+        assertTrue(dayZeroBirths > 0, "This fixture must exercise the day-zero birth reporting boundary")
     }
 
     @Test

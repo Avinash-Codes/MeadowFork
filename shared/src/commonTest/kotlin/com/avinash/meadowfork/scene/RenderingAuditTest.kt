@@ -1,5 +1,6 @@
 package com.avinash.meadowfork.scene
 
+import com.avinash.meadowfork.ecology.Activity
 import com.avinash.meadowfork.ecology.Eco
 import com.avinash.meadowfork.ecology.EcoEngine
 import com.avinash.meadowfork.ecology.Environments
@@ -8,11 +9,80 @@ import com.avinash.meadowfork.ecology.SpeciesCatalog
 import com.avinash.meadowfork.ecology.World
 import com.avinash.meadowfork.ecology.WorldConfig
 import kotlin.math.PI
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class RenderingAuditTest {
+    @Test
+    fun sprintInterpolationTakesPrecedenceOverResolvedStrikePosture() {
+        for (rules in 1..Eco.RULES) {
+            for ((predatorId, preyId) in listOf("lion" to "zebra", "wolf" to "deer", "fox" to "rabbit")) {
+                val outcomes = mutableSetOf<Activity>()
+                for (seed in 1L..20L) {
+                    val world = EcoEngine.create(
+                        WorldConfig("Sprint pose", SpeciesCatalog.SAVANNA, seed,
+                            listOf(predatorId to 1, preyId to 1), rules = rules),
+                    )
+                    world.tick = 22
+                    world.meanTemperature = 250
+                    val hunter = world.animals.first { it.species.id == predatorId }
+                    val prey = world.animals.first { it.species.id == preyId }
+                    val reach = hunter.species.hunting!!.chargeDistance
+                    val (x, z) = (4000..17000 step 1000).flatMap { x ->
+                        (4000..20000 step 1000).map { x to it }
+                    }.first { (x, z) ->
+                        world.map.waterBodies.all {
+                            val dx = (it.x - x).toDouble()
+                            val dz = (it.z - z).toDouble()
+                            sqrt(dx * dx + dz * dz) > it.radius + 3500
+                        }
+                    }
+                    hunter.x = x
+                    hunter.z = z
+                    prey.x = x + reach
+                    prey.z = z
+                    hunter.targetId = prey.id
+                    hunter.activity = Activity.Stalking
+                    hunter.energy = hunter.species.maxEnergy / 4
+                    hunter.hydration = hunter.species.maxHydration
+                    EcoEngine.step(world)
+                    val outcome = hunter.activity
+                    assertTrue(outcome == Activity.Resting || outcome == Activity.Feeding)
+                    outcomes += outcome
+                    assertTrue(hunter.sprinted)
+                    assertTrue(world.copy().find(hunter.id)!!.sprinted)
+                    val content = WorldSceneContent(AuditView(world))
+                    val before = world.stateHash()
+                    for (fraction in listOf(0f, 0.5f, 1f)) {
+                        val pose = content.poseOf(world, hunter, fraction)
+                        val context = "$predatorId rules $rules seed $seed $outcome fraction $fraction"
+                        assertEquals(2f, pose.gait, context)
+                        assertEquals(0f, pose.rest, context)
+                        assertEquals(0f, pose.headDown, context)
+                        assertEquals(0f, pose.crouch, context)
+                    }
+                    assertEquals(before, world.stateHash(), "Pose selection must not mutate ecology")
+                    assertEquals(outcome, hunter.activity)
+                    assertTrue(hunter.sprinted)
+
+                    EcoEngine.step(world)
+                    assertEquals(hunter.prevX, hunter.x)
+                    assertEquals(hunter.prevZ, hunter.z)
+                    assertTrue(!hunter.sprinted)
+                    assertEquals(outcome, hunter.activity)
+                    val stationary = content.poseOf(world, hunter, 1f)
+                    assertEquals(0f, stationary.gait)
+                    assertEquals(if (outcome == Activity.Resting) 1f else 0f, stationary.rest)
+                    assertEquals(if (outcome == Activity.Feeding) 1f else 0f, stationary.headDown)
+                    assertEquals(if (outcome == Activity.Feeding) 0.6f else 0f, stationary.crouch)
+                }
+                assertEquals(setOf(Activity.Resting, Activity.Feeding), outcomes, "$predatorId rules $rules")
+            }
+        }
+    }
+
     @Test
     fun previewCamerasKeepAllModelVerticesBeyondTheNearPlaneThroughoutAnOrbit() {
         for (species in SpeciesCatalog.all) {

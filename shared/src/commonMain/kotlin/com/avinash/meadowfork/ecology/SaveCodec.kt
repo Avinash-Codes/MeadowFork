@@ -22,10 +22,11 @@ object SaveCodec {
     private const val SEPARATOR = "---"
     private const val MAX_TICKS = Eco.HOURS_PER_DAY * MAX_DAYS
 
-    fun canSave(world: World): Boolean = world.tick <= MAX_TICKS
+    fun canSave(world: World): Boolean = world.tick in 0..MAX_TICKS
 
-    fun capture(world: World, name: String, savedAtMillis: Long = 0L): SavedWorld =
-        SavedWorld(
+    fun capture(world: World, name: String, savedAtMillis: Long = 0L): SavedWorld {
+        requireSupportedAge(world.tick)
+        return SavedWorld(
             clean(name).ifBlank { world.config.name },
             world.config,
             world.log.toList(),
@@ -33,9 +34,12 @@ object SaveCodec {
             counts = SpeciesCatalog.all.map { it.id to world.count(it) }.filter { it.second > 0 },
             savedAtMillis = savedAtMillis,
         )
+    }
 
-    fun restore(saved: SavedWorld): World =
-        EcoEngine.replay(saved.config.copy(name = saved.name), saved.log, saved.ticks)
+    fun restore(saved: SavedWorld): World {
+        requireSupportedAge(saved.ticks)
+        return EcoEngine.replay(saved.config.copy(name = saved.name), saved.log, saved.ticks)
+    }
 
     fun encode(saves: List<SavedWorld>, unreadable: List<String> = emptyList()): String =
         (saves.map(::encodeOne) + unreadable).joinToString("\n$SEPARATOR\n")
@@ -45,13 +49,14 @@ object SaveCodec {
         val unreadable = ArrayList<String>()
         for (block in text.split("\n$SEPARATOR\n").filter { it.isNotBlank() }) {
             val save = runCatching { decodeOne(block) }.getOrNull()
-            if (save == null) unreadable += block.trim() else saves += save
+            if (save == null) unreadable += block else saves += save
         }
         return SaveLibrary(saves, unreadable)
     }
 
-    private fun encodeOne(save: SavedWorld): String =
-        listOf(
+    private fun encodeOne(save: SavedWorld): String {
+        requireSupportedAge(save.ticks)
+        return listOf(
             "$HEADER $FORMAT",
             "catalog=${save.catalogVersion}",
             "name=${clean(save.name)}",
@@ -67,6 +72,7 @@ object SaveCodec {
             "counts=" + save.counts.joinToString(",") { "${it.first}:${it.second}" },
             "saved=${save.savedAtMillis}",
         ).joinToString("\n")
+    }
 
     fun decode(text: String): List<SavedWorld> = read(text).saves
 
@@ -134,6 +140,12 @@ object SaveCodec {
             "water" -> ScaleWater(parts[1].toInt().also { require(it in 1..400) })
             "vegetation" -> ScaleVegetation(parts[1].toInt().also { require(it in 1..400) })
             else -> error("Unknown intervention ${parts[0]}")
+        }
+    }
+
+    private fun requireSupportedAge(ticks: Int) {
+        require(ticks in 0..MAX_TICKS) {
+            "Saves support ages from 0 to $MAX_DAYS model days. This world is outside that range."
         }
     }
 

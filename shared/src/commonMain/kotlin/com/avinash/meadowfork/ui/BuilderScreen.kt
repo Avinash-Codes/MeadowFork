@@ -3,7 +3,6 @@ package com.avinash.meadowfork.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -40,9 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.avinash.meadowfork.ecology.Environment
@@ -73,6 +78,7 @@ fun BuilderScreen(onBack: () -> Unit, onStart: (WorldConfig) -> Unit) {
     var name by remember { mutableStateOf("") }
     var info by remember { mutableStateOf<Traits?>(null) }
     val total = counts.values.sum()
+    val stackedHeading = LocalDensity.current.fontScale > 1.15f
 
     fun choose(next: Environment) {
         if (next.id != environment.id || counts.isEmpty()) {
@@ -99,11 +105,13 @@ fun BuilderScreen(onBack: () -> Unit, onStart: (WorldConfig) -> Unit) {
                     style = MaterialTheme.typography.labelSmall,
                     color = Tone.Leaf,
                 )
-                Text(
-                    stepTitles[step],
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.semantics { heading() },
-                )
+                if (!stackedHeading) {
+                    Text(
+                        stepTitles[step],
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 repeat(3) { index ->
@@ -114,12 +122,20 @@ fun BuilderScreen(onBack: () -> Unit, onStart: (WorldConfig) -> Unit) {
                 }
             }
         }
+        if (stackedHeading) {
+            Text(
+                stepTitles[step],
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() },
+            )
+        }
         AnimatedContent(step, Modifier.weight(1f)) { current ->
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(
-                    horizontal = 16.dp,
-                    vertical = 8.dp,
-                ),
+                Modifier.fillMaxSize().then(if (current == 0) Modifier.selectableGroup() else Modifier)
+                    .verticalScroll(rememberScrollState()).padding(
+                        horizontal = 16.dp,
+                        vertical = 8.dp,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (current) {
@@ -135,7 +151,7 @@ fun BuilderScreen(onBack: () -> Unit, onStart: (WorldConfig) -> Unit) {
                         SectionLabel("Native to the ${environment.name}")
                         for (traits in SpeciesCatalog.all.filter { it.isNativeTo(environment.id) }) {
                             SpeciesRow(traits, native = true, onInfo = { info = traits }) {
-                                Stepper(counts[traits.id] ?: 0, { changed -> counts[traits.id] = changed })
+                                Stepper(traits.plural, counts[traits.id] ?: 0, { changed -> counts[traits.id] = changed })
                             }
                         }
                         TextButton(onClick = { showVisitors = !showVisitors }) {
@@ -150,7 +166,7 @@ fun BuilderScreen(onBack: () -> Unit, onStart: (WorldConfig) -> Unit) {
                             )
                             for (traits in SpeciesCatalog.all.filter { !it.isNativeTo(environment.id) }) {
                                 SpeciesRow(traits, native = false, onInfo = { info = traits }) {
-                                    Stepper(counts[traits.id] ?: 0, { changed -> counts[traits.id] = changed })
+                                    Stepper(traits.plural, counts[traits.id] ?: 0, { changed -> counts[traits.id] = changed })
                                 }
                             }
                         }
@@ -242,11 +258,13 @@ private fun EnvironmentCard(environment: Environment, selected: Boolean, onClick
             .clip(CardShape)
             .border(3.dp, if (selected) Tone.Leaf else Color.Transparent, CardShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .clickable(role = Role.RadioButton, onClick = onClick),
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
     ) {
         Box {
             HabitatPreview(preview, Modifier.fillMaxWidth().height(170.dp))
-            if (selected) Tag("Selected", Tone.Leaf, Modifier.padding(12.dp), filled = true)
+            if (selected) {
+                Tag("Selected", Tone.Leaf, Modifier.padding(12.dp).clearAndSetSemantics {}, filled = true)
+            }
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(environment.name, style = MaterialTheme.typography.titleLarge)
@@ -362,6 +380,10 @@ private fun PercentSlider(
             value = value.toFloat(),
             onValueChange = { onChange((it / 5f).roundToInt() * 5) },
             valueRange = min.toFloat()..max.toFloat(),
+            modifier = Modifier.semantics {
+                contentDescription = title
+                stateDescription = "$value percent"
+            },
         )
     }
 }

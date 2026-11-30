@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -18,7 +19,6 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.avinash.meadowfork.ecology.Presets
 import com.avinash.meadowfork.ecology.SaveCodec
-import com.avinash.meadowfork.ecology.SaveLibrary
 import com.avinash.meadowfork.ecology.SavedWorld
 import com.avinash.meadowfork.ui.BuilderScreen
 import com.avinash.meadowfork.ui.GuidedScreen
@@ -29,6 +29,7 @@ import com.avinash.meadowfork.ui.ModelInfoScreen
 import com.avinash.meadowfork.ui.PresetsScreen
 import com.avinash.meadowfork.ui.SandboxScreen
 import com.avinash.meadowfork.ui.SandboxSession
+import com.avinash.meadowfork.ui.SaveLibraryRepository
 import com.avinash.meadowfork.ui.SavedScreen
 import com.avinash.meadowfork.ui.Tone
 import com.avinash.meadowfork.ui.rememberSaveStore
@@ -51,23 +52,34 @@ private sealed interface Screen {
 }
 
 @Composable
-fun App() {
+fun App(onDarkSurface: (Boolean) -> Unit = {}) {
     MeadowTheme {
         val store = rememberSaveStore()
+        val repository = remember(store) { SaveLibraryRepository(store) }
         val scope = rememberCoroutineScope()
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
-        val library = remember {
-            runCatching { SaveCodec.read(store.read()) }.getOrDefault(SaveLibrary(emptyList(), emptyList()))
-        }
-        var saves by remember { mutableStateOf(library.saves) }
+        val initialRead = remember(repository) { repository.load() }
+        var library by remember(repository) { mutableStateOf(initialRead.getOrNull()) }
+        var readFailed by remember(repository) { mutableStateOf(initialRead.isFailure) }
+        val saves = library?.saves.orEmpty()
         var loadProblem by remember { mutableStateOf<String?>(null) }
         fun back() {
             if (stack.size > 1) stack.removeAt(stack.lastIndex)
         }
-        fun store(updated: List<SavedWorld>): Boolean {
-            val written = runCatching { store.write(SaveCodec.encode(updated, library.unreadable)) }.isSuccess
-            if (written) saves = updated
-            return written
+        fun store(change: (List<SavedWorld>) -> List<SavedWorld>): Result<Unit> {
+            val result = repository.update(change)
+            repository.library?.let {
+                library = it
+                readFailed = false
+            }
+            return result.map { }
+        }
+        fun retryRead() {
+            repository.load().onSuccess {
+                library = it
+                readFailed = false
+                loadProblem = null
+            }.onFailure { readFailed = true }
         }
         fun open(session: SandboxSession) {
             stack += Screen.Sandbox(session)
@@ -78,7 +90,11 @@ fun App() {
             onBackCompleted = ::back,
         )
 
-        when (val screen = stack.last()) {
+        val screen = stack.last()
+        SideEffect {
+            onDarkSurface(screen == Screen.Home || screen is Screen.Loading)
+        }
+        when (screen) {
             Screen.Home -> HomeScreen(
                 savedCount = saves.size,
                 onCreate = { stack += Screen.Builder },
@@ -105,8 +121,11 @@ fun App() {
             Screen.Lesson -> LessonScreen(onBack = ::back)
             Screen.Saved -> SavedScreen(
                 saves = saves,
-                unreadable = library.unreadable.size,
-                problem = loadProblem,
+                unreadable = library?.unreadable.orEmpty().size,
+                problem = if (readFailed) {
+                    "Saved worlds could not be read. Saving is paused to protect them. Try reading them again."
+                } else loadProblem,
+                onRetry = if (readFailed) ::retryRead else null,
                 onBack = {
                     loadProblem = null
                     back()
@@ -124,7 +143,11 @@ fun App() {
                         world.onFailure { loadProblem = "\"${save.name}\" could not be replayed on this device." }
                     }
                 },
-                onDelete = { save -> store(saves - save) },
+                onDelete = { save ->
+                    store { current -> current - save }.onSuccess { loadProblem = null }.onFailure {
+                        loadProblem = "\"${save.name}\" could not be deleted. Try again."
+                    }
+                },
             )
             Screen.Model -> ModelInfoScreen(onBack = ::back)
             is Screen.Loading -> Box(Modifier.fillMaxSize().background(Tone.Ink), contentAlignment = Alignment.Center) {
@@ -133,7 +156,17 @@ fun App() {
             is Screen.Sandbox -> SandboxScreen(
                 session = screen.session,
                 onExit = ::back,
-                onSave = { saved -> store(saves.filter { it.name != saved.name } + saved) },
+                onSave = { saved ->
+                    store { current -> current.filter { it.name != saved.name } + saved }.recoverCatching {
+                        error(
+                            if (readFailed) {
+                                "Saved worlds could not be read. Tap Save again to retry without leaving this world."
+                            } else {
+                                "The save could not be written to this device. Try again."
+                            },
+                        )
+                    }
+                },
                 onModel = { stack += Screen.Model },
             )
         }

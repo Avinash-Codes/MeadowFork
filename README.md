@@ -17,11 +17,13 @@ It is a teaching model. It shows how ecological mechanisms interact; it is not v
 does not predict real wildlife populations. The in-app *How the model works* screen and each species card state
 its assumptions and sources.
 
-**Verification, 22 November 2026:** a QA audit found two serious defects and a set of smaller issues. Both serious
+**Verification, 30 November 2026:** a QA audit found two serious defects and a set of smaller issues. Both serious
 defects and most of the smaller issues are now fixed: a charge that ends in a strike now costs sprint effort under
 engine rule 2, older saves keep replaying with rule 1, and worlds past the 5,000-day replay limit are refused with an
-explanation instead of being saved and lost. 93 shared tests pass on the Android host and the iOS simulator.
-Physical-device performance remains unverified.
+explanation instead of being saved and lost. 132 shared tests pass on the Android host and the iOS simulator.
+Follow-up checks cover all nine species through controlled native Android animation fixtures, native accessibility
+actions, large text and scoped performance measurements on an iPhone 17. Minimum frame rate across supported
+devices and a complete manual screen-reader review remain unverified.
 
 ## Try it in two minutes
 
@@ -120,8 +122,8 @@ xcrun simctl launch "iPhone 17e" com.avinash.meadowfork.MeadowFork
 
 ## Tests
 
-The current suite has **93 shared tests**, all passing on the Android host runner and an iOS ARM64 simulator. The
-audit's 84 also passed through the API 35 Android instrumentation runner:
+The current suite has **132 shared tests**, all passing on the Android host runner and an iOS ARM64 simulator. The
+API 35 instrumented runner also passed 133 tests: the shared suite plus the native animation gallery:
 
 ```bash
 ./gradlew :shared:testAndroidHostTest
@@ -138,7 +140,10 @@ With an Android emulator or device connected, the shared instrumented suite runs
 ```
 
 The final full audit rerun disabled incremental compilation after a failure in Kotlin's incremental compiler. These
-are shared logic and rendering tests, not an authored end-to-end UI automation suite.
+are shared logic and rendering tests. Additional Android application instrumentation checks native accessibility
+selection, sliders, switches, animal inspection and the guided lesson. The TalkBack-specific check requires the
+reader and touch exploration to be enabled; it verifies native focus and activation, without certifying speech or
+physical gestures. Native animation contact sheets use the actual renderer with controlled fixtures.
 
 The original 57 tests remain. Their 28 ecosystem-engine tests cover:
 
@@ -183,13 +188,27 @@ halving vegetation shows up in absolute grass; removing a species is not reporte
 animals are drawn apart within a fixed bound without touching the simulation. A ninth checks that grazers can
 reach the grass and that each species keeps its resting style.
 
-Android lint runs with `./gradlew :androidApp:lintDebug` and reports no errors. Its warnings are notices about
-newer Android Gradle Plugin versions and a redundant `drawable-v24` folder.
+Eighteen further regressions cover save admission and storage failures, sprint pose precedence, the three
+predators' energy and hydration costs, and Home copy and error-message contrast. Save ages are checked again when
+capturing, encoding and restoring, so a world crossing the replay limit cannot be written through a stale Save
+button. A failed library
+read blocks writes until a successful retry; Save can retry without leaving the current world. Updates use the
+latest library even before the UI refreshes. Failed saves and deletions report the problem without replacing the
+loaded library. Unreadable records retain their original contents. Replay comparisons also include founder counts,
+per-hour sprint state and absolute resource history. Both ecological rule-version reference hashes are unchanged.
+
+Another 21 shared regressions cover bounded crowd separation, all-species motion and death transitions, actual
+animal selection in both scenes, and chart descriptions. Large text uses wrapping choices and a scrollable guided
+lesson; its predictions, fork, branches and timeline have native interaction checks.
+
+Android lint runs with `./gradlew :androidApp:lintDebug` and reports no errors, with one warning about the redundant
+`drawable-v24` folder.
 
 ## Architecture
 
-Everything except two app entry points and three small platform adapters lives in the `shared` module. The final
-audit counted **10,283 common / 10,429 total nonblank Kotlin and Swift main-source lines: 98.600058% shared**.
+Everything except two app entry points and three small platform adapters lives in the `shared` module. The
+28 November verification counted **10,709 common / 10,875 total nonblank Kotlin and Swift main-source lines:
+98.473563% shared**.
 The count includes code and comments, and excludes tests, resources, build configuration and generated/build
 output. This measures source lines, not binary size or share of functionality.
 
@@ -256,9 +275,12 @@ corners. Meshes now transform each shared vertex once and skip back faces before
 lost hidden triangles. On the same emulator after the fix, a 10-second forest sample recorded 30 ms p50, 44 ms p95
 and 2.5% janky frames, and the savanna 27 ms p50 and 1.2%. The samples are shorter than the audit's, so they
 indicate rather than prove the improvement.
-Physical-device frame rate,
-sustained memory behavior and a 30 FPS target remain unverified. The world is capped at 400 animals; use Release
-when judging performance.
+On 30 November, a signed Release build was measured on an iPhone 17 with Apple's application-scoped XCTest hitch,
+CPU and memory metrics. The checks covered Home, both habitats, camera motion, a 7-animal world, a paused
+126-animal world, rapid playback, what-if calculations and Insights scrolling. Three measured iterations per
+scenario produced mean hitch ratios from 0 to 11.43 ms/s; the small savanna sample had the largest ratio, so
+occasional hitches remain a concern. These measurements do not establish a minimum FPS, sustained leak freedom,
+or performance on a mid-range Android phone. The world is capped at 400 animals; use Release when judging performance.
 
 ## The ecosystem model in brief
 

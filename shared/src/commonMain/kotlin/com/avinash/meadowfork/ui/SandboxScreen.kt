@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -47,9 +49,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -94,7 +100,7 @@ private val COUNTER_ROOM = 52.dp
 fun SandboxScreen(
     session: SandboxSession,
     onExit: () -> Unit,
-    onSave: (SavedWorld) -> Boolean,
+    onSave: (SavedWorld) -> Result<Unit>,
     onModel: () -> Unit,
 ) {
     val content = remember(session) { WorldSceneContent(session) }
@@ -118,6 +124,7 @@ fun SandboxScreen(
     var topHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val accessibilityManager = LocalAccessibilityManager.current
     val reducedMotion = prefersReducedMotion()
     val sheetState = rememberFullSheetState()
     val infoState = rememberFullSheetState()
@@ -155,9 +162,15 @@ fun SandboxScreen(
             session.locate(null)
         }
     }
-    LaunchedEffect(session.sighting?.serial) {
+    LaunchedEffect(session.sighting?.serial, accessibilityManager) {
         if (session.sighting != null) {
-            delay(4500)
+            val timeout = accessibilityManager?.calculateRecommendedTimeoutMillis(
+                originalTimeoutMillis = 4500L,
+                containsIcons = true,
+                containsText = true,
+                containsControls = true,
+            ) ?: 4500L
+            delay(timeout)
             session.dismissSighting()
         }
     }
@@ -615,15 +628,23 @@ private fun ToolButton(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompareBar(session: SandboxSession, onSkip: (Int) -> Unit) {
+    val stacked = LocalDensity.current.fontScale > 1.15f
     GlassPanel(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
         Column(
             Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.weight(1f).clip(CircleShape).background(Tone.Line)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    (if (stacked) Modifier.fillMaxWidth() else Modifier.weight(1f))
+                        .clip(CircleShape).background(Tone.Line).selectableGroup(),
+                ) {
                     for (changed in listOf(false, true)) {
                         val selected = session.viewingAlternate == changed
                         Text(
@@ -631,13 +652,16 @@ private fun CompareBar(session: SandboxSession, onSkip: (Int) -> Unit) {
                             style = MaterialTheme.typography.labelLarge,
                             color = if (selected) Tone.Ink else Color.White,
                             textAlign = TextAlign.Center,
-                            maxLines = 1,
                             modifier = Modifier.weight(1f).clip(CircleShape)
                                 .background(if (selected) Tone.Sun else Color.Transparent)
-                                .clickable(role = Role.Tab) {
-                                    session.viewingAlternate = changed
-                                    session.select(null)
-                                }
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.Tab,
+                                    onClick = {
+                                        session.viewingAlternate = changed
+                                        session.select(null)
+                                    },
+                                )
                                 .padding(horizontal = 8.dp, vertical = 9.dp),
                         )
                     }
@@ -799,6 +823,7 @@ private fun ClimateSheet(session: SandboxSession, modifier: Modifier) {
                 checked = world.drought,
                 enabled = !session.comparing,
                 onCheckedChange = { session.apply(SetDrought(it)) },
+                modifier = Modifier.semantics { contentDescription = "Drought" },
             )
         }
         ScaleRow("Water supply", world.waterScale, !session.comparing) { session.apply(ScaleWater(it)) }
@@ -810,12 +835,18 @@ private fun ClimateSheet(session: SandboxSession, modifier: Modifier) {
 private fun ScaleRow(title: String, current: Int, enabled: Boolean, onChange: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("$title · $current%", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (percent in listOf(50, 100, 150)) {
+                val choice = Modifier.semantics {
+                    contentDescription = "$title, $percent percent"
+                    selected = percent == current
+                }
                 if (percent == current) {
-                    Button(onClick = {}, enabled = enabled) { Text("$percent%") }
+                    Button(onClick = {}, enabled = enabled, modifier = choice) { Text("$percent%") }
                 } else {
-                    OutlinedButton(onClick = { onChange(percent) }, enabled = enabled) { Text("$percent%") }
+                    OutlinedButton(onClick = { onChange(percent) }, enabled = enabled, modifier = choice) {
+                        Text("$percent%")
+                    }
                 }
             }
         }
@@ -908,11 +939,12 @@ private fun WhatIfSheet(session: SandboxSession, modifier: Modifier, onSkip: (In
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MenuSheet(
     session: SandboxSession,
     modifier: Modifier,
-    onSave: (SavedWorld) -> Boolean,
+    onSave: (SavedWorld) -> Result<Unit>,
     onSkip: (Int) -> Unit,
     onModel: () -> Unit,
     onExit: () -> Unit,
@@ -920,7 +952,7 @@ private fun MenuSheet(
 ) {
     var name by remember { mutableStateOf(session.config.name) }
     var saved by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
     val tooOld = !SaveCodec.canSave(session.primary)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(session.config.name, style = MaterialTheme.typography.headlineSmall)
@@ -936,7 +968,7 @@ private fun MenuSheet(
                 onValueChange = {
                     name = it.take(40)
                     saved = false
-                    failed = false
+                    problem = null
                 },
                 label = { Text("Name") },
                 singleLine = true,
@@ -945,8 +977,11 @@ private fun MenuSheet(
             Button(
                 enabled = name.isNotBlank() && !saved && !tooOld,
                 onClick = {
-                    saved = onSave(session.capture(name))
-                    failed = !saved
+                    val result = runCatching { session.capture(name) }.mapCatching { onSave(it).getOrThrow() }
+                    saved = result.isSuccess
+                    problem = result.exceptionOrNull()?.message ?: if (result.isFailure) {
+                        "The save could not be written to this device. Try again."
+                    } else null
                 },
             ) {
                 Text(if (saved) "Saved" else "Save")
@@ -954,17 +989,19 @@ private fun MenuSheet(
         }
         if (tooOld) {
             Text(
-                "This world is past day ${SaveCodec.MAX_DAYS}, the oldest a save can replay, so it cannot be saved. " +
+                "This world exceeds the ${SaveCodec.MAX_DAYS}-day replay limit, so it cannot be saved. " +
                     "Saves store the settings and your changes, then replay them hour by hour when opened.",
                 style = MaterialTheme.typography.bodySmall,
-                color = Tone.Clay,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        if (failed) {
+        problem?.let {
             Text(
-                "The save could not be written to this device. Your saved worlds are unchanged.",
+                it,
                 style = MaterialTheme.typography.bodySmall,
-                color = Tone.Clay,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         if (session.comparing) {
@@ -983,10 +1020,14 @@ private fun MenuSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = session.alerts, onCheckedChange = { session.alerts = it })
+            Switch(
+                checked = session.alerts,
+                onCheckedChange = { session.alerts = it },
+                modifier = Modifier.semantics { contentDescription = "Wildlife alerts" },
+            )
         }
         SectionLabel("Run ahead")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (days in listOf(10, 30, 60)) {
                 FilledTonalButton(enabled = !session.busy, onClick = { onSkip(days) }) { Text("$days days") }
             }

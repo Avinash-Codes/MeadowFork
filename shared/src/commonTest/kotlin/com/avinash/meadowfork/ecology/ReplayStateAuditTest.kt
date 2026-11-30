@@ -63,6 +63,7 @@ class ReplayStateAuditTest {
         assertContentEquals(expected.browse, actual.browse)
         assertContentEquals(expected.waterVolume, actual.waterVolume)
         assertContentEquals(expected.waterDry, actual.waterDry)
+        assertContentEquals(expected.founded, actual.founded)
         assertContentEquals(expected.births, actual.births)
         assertContentEquals(expected.introduced, actual.introduced)
         assertContentEquals(expected.removed, actual.removed)
@@ -87,11 +88,12 @@ class ReplayStateAuditTest {
     private fun animalState(animal: Animal): List<Int> = with(animal) {
         listOf(id, species.index, motherId, bornDay, lifespanDays, x, z, energy, hydration, lastBirthDay,
             activity.ordinal, targetId, threatId, chaseTicks, cooldown, heading, revealedTick, prevX, prevZ,
-            if (dead) 1 else 0)
+            if (sprinted) 1 else 0, if (dead) 1 else 0)
     }
 
     private fun dayState(record: DayRecord): List<Any> = with(record) {
-        listOf(day, grassPercent, browsePercent, waterPercent, temperatureC, rainMm, moisturePercent, season, drought,
+        listOf(day, grassPercent, browsePercent, waterPercent, grassKilograms, waterCubicMetres,
+            temperatureC, rainMm, moisturePercent, season, drought,
             species.map { listOf(it.speciesId, it.count, it.births, it.deaths, it.introduced, it.removed) })
     }
 }

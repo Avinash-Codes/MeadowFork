@@ -16,6 +16,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.avinash.meadowfork.experiment.Branch
@@ -27,9 +28,14 @@ private val CompactPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
 
 @Composable
 fun HeaderBar(lesson: LessonState, onBack: () -> Unit, onResetView: () -> Unit, onRules: () -> Unit) {
+    val largeText = LocalDensity.current.fontScale > 1.15f
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         RoundButton(GlyphKind.Back, "Back", onBack, Modifier.padding(end = 8.dp), size = 44.dp)
-        Surface(shape = PanelShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
+        Surface(
+            modifier = if (largeText) Modifier.weight(1f) else Modifier,
+            shape = PanelShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+        ) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Text("Day ${lesson.day}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
@@ -39,7 +45,14 @@ fun HeaderBar(lesson: LessonState, onBack: () -> Unit, onResetView: () -> Unit, 
                 )
             }
         }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
+        if (largeText) {
+            RoundButton(GlyphKind.Book, "Rules", onRules,
+                background = MaterialTheme.colorScheme.secondaryContainer,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            RoundButton(GlyphKind.Frame, "Recenter", onResetView,
+                background = MaterialTheme.colorScheme.secondaryContainer,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        } else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
             FilledTonalButton(onClick = onRules, contentPadding = CompactPadding) { Text("Rules") }
             FilledTonalButton(
                 onClick = onResetView,
