@@ -34,14 +34,16 @@ predict real wildlife populations.
 [Try it in two minutes](#try-it-in-two-minutes) · [How Kotlin Multiplatform is used](#how-kotlin-multiplatform-is-used)
 · [The model](#the-model-in-brief) · [Tests](#tests) · [Known limits](#known-limits) · [Credits](#credits)
 
+
 ## Screenshots
 
-| Home | Insights | Forest on Android | Lesson on Android |
+| **Home** | **Insights** | **Forest on Android** | **Lesson on Android** |
 | :---: | :---: | :---: | :---: |
-| <img src="screenshots/home.jpg" width="190" alt="Home screen over a live savanna" /> | <img src="screenshots/insights.jpg" width="190" alt="Insights comparing the original and changed worlds" /> | <img src="screenshots/android-forest.jpg" width="190" alt="Wolves, deer, rabbits and foxes in the temperate forest on Android" /> | <img src="screenshots/android-lesson.jpg" width="190" alt="The guided wolf and sheep lesson on Android" /> |
+| <img src="screenshots/home.jpg" height="400" alt="Home screen over a live savanna" /> | <img src="screenshots/insights.jpg" height="400" alt="Insights comparing the original and changed worlds" /> | <img src="screenshots/android-forest.jpg" height="400" alt="Wolves, deer, rabbits and foxes in the temperate forest on Android" /> | <img src="screenshots/android-lesson.jpg" height="400" alt="The guided wolf and sheep lesson on Android" /> |
 
 The same Compose UI and the same renderer draw every screen on both platforms. The three images at the top, Home and
 Insights are from an iPhone 17e simulator; the forest and the lesson are from an Android emulator.
+
 
 ## Features
 
