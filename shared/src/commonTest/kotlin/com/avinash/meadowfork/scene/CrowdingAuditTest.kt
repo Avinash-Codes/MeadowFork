@@ -40,7 +40,8 @@ class CrowdingAuditTest {
             repeat(120) { arranged = content.spread(world, anchors, 1f / 60f) }
             val raw = penetration(anchors)
             val packed = penetration(arranged)
-            println("CROWDING ${preset.id} n=${anchors.size} raw=$raw packed=$packed blockers=${blockerPenetration(world, arranged)}")
+            val blocked = blockerPenetration(world, arranged)
+            println("CROWDING ${preset.id} n=${anchors.size} raw=$raw packed=$packed blockers=$blocked")
             assertTrue(packed < raw * 0.06f, "${preset.id}: $packed of $raw")
             assertTrue(blockerPenetration(world, arranged) < 0.001f, preset.id)
             bounded(world, anchors, arranged)
@@ -231,8 +232,10 @@ class CrowdingAuditTest {
             val animal = world.find(id)!!
             val energy = animal.energy * 100 / animal.species.maxEnergy
             val water = animal.hydration * 100 / animal.species.maxHydration
-            assertEquals("${animal.species.name}. ${animal.activity.label}. Energy $energy percent. Water $water percent.",
-                content.inspectedAnimalDescription)
+            assertEquals(
+                "${animal.species.name}. ${animal.activity.label}. Energy $energy percent. Water $water percent.",
+                content.inspectedAnimalDescription,
+            )
         }
         assertEquals(before, world.stateHash())
         world.animals.clear()
@@ -269,7 +272,8 @@ class CrowdingAuditTest {
     private fun penetration(poses: List<AnimalPose>): Float {
         var total = 0f
         for (a in poses.indices) for (b in a + 1 until poses.size) {
-            total += (reach(poses[a]) + reach(poses[b]) - distance(poses[a].x - poses[b].x, poses[a].z - poses[b].z)).coerceAtLeast(0f)
+            val apart = distance(poses[a].x - poses[b].x, poses[a].z - poses[b].z)
+            total += (reach(poses[a]) + reach(poses[b]) - apart).coerceAtLeast(0f)
         }
         return total
     }
@@ -277,7 +281,11 @@ class CrowdingAuditTest {
     private fun blockers(world: World): FloatArray = WorldScenery.buildProps(world).obstacles +
         world.map.waterBodies.indices.flatMap {
             val body = world.map.waterBodies[it]
-            listOf(WorldScenery.toScene(body.x, world.map), WorldScenery.toScene(body.z, world.map), world.waterRadius(it) / 1000f * 0.85f)
+            listOf(
+                WorldScenery.toScene(body.x, world.map),
+                WorldScenery.toScene(body.z, world.map),
+                world.waterRadius(it) / 1000f * 0.85f,
+            )
         }.toFloatArray()
 
     private fun blockerPenetration(world: World, poses: List<AnimalPose>): Float {

@@ -36,7 +36,8 @@ class AnimationGalleryTest {
     @Test
     fun renderAllSpeciesAnimationContactSheetsThroughTheNativeAdapter() {
         val context = InstrumentationRegistry.getInstrumentation().context
-        val directory = File(context.getExternalFilesDir(null) ?: context.filesDir, "animation-audit").apply { mkdirs() }
+        val root = context.getExternalFilesDir(null) ?: context.filesDir
+        val directory = File(root, "animation-audit").apply { mkdirs() }
         val manifest = StringBuilder("species\tfixture\tseconds\tnative_pixels_sha256\n")
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF18362A.toInt(); textSize = 19f }
         val times = listOf(0f, 0.5f, 1f, 2.5f)
@@ -55,11 +56,16 @@ class AnimationGalleryTest {
             canvas.drawText(traits.name, 12f, 27f, text)
             text.typeface = Typeface.DEFAULT
             text.textSize = 12f
-            canvas.drawText("Controlled fixtures; native Android renderer, not natural behavior or FPS evidence", 12f, 47f, text)
-            times.forEachIndexed { index, time -> canvas.drawText("t = $time s", LABEL + index * WIDTH + 12f, 68f, text) }
+            val note = "Controlled fixtures; native Android renderer, not natural behavior or FPS evidence"
+            canvas.drawText(note, 12f, 47f, text)
+            times.forEachIndexed { index, time ->
+                canvas.drawText("t = $time s", LABEL + index * WIDTH + 12f, 68f, text)
+            }
             for ((row, fixture) in Fixture.entries.withIndex()) {
                 val top = HEADER + row * HEIGHT
-                fixture.label.split('|').forEachIndexed { line, label -> canvas.drawText(label, 8f, top + 24f + line * 17f, text) }
+                fixture.label.split('|').forEachIndexed { line, label ->
+                    canvas.drawText(label, 8f, top + 24f + line * 17f, text)
+                }
                 if (!applicable(fixture, traits)) {
                     canvas.drawText("Not implemented for this species", LABEL + 10f, top + 55f, text)
                     continue
@@ -89,7 +95,8 @@ class AnimationGalleryTest {
                         frame++
                         val elapsed = frame / 60f
                         val pose = if (frame < 0) {
-                            val previous = if (fixture == Fixture.Death || fixture == Fixture.DeadHold) Fixture.Run else Fixture.Idle
+                            val dying = fixture == Fixture.Death || fixture == Fixture.DeadHold
+                            val previous = if (dying) Fixture.Run else Fixture.Idle
                             mappedPose(content, world, adult, anchorX, anchorZ, previous, elapsed)
                         } else {
                             fixturePose(content, world, if (fixture == Fixture.Young) young else adult,
@@ -122,7 +129,10 @@ class AnimationGalleryTest {
                     val hash = hash(pixels)
                     hashes += hash
                     manifest.append("${traits.id}\t${fixture.name}\t$time\t$hash\n")
-                    if (pose.alpha > 0.1f) assertTrue(pixels.any { it != BACKGROUND }, "${traits.id} $fixture has no native rasterized pixels")
+                    if (pose.alpha > 0.1f) {
+                        val message = "${traits.id} $fixture has no native rasterized pixels"
+                        assertTrue(pixels.any { it != BACKGROUND }, message)
+                    }
                     if (fixture == Fixture.Death && time == times.last()) {
                         assertTrue(pixels.all { it == BACKGROUND }, "${traits.id}: fully faded corpse remains visible")
                     }

@@ -48,17 +48,19 @@ class LessonSceneContent(private val source: SceneSource) : SceneContent {
         get() {
             val animals = inspectableAnimals()
             if (animals.isEmpty()) return "No living animals are visible in the lesson."
-            val selected = source.selectedAnimal ?: return "${animals.size} living animals are visible. Select an animal to inspect it."
+            val selected = source.selectedAnimal
+                ?: return "${animals.size} living animals are visible. Select an animal to inspect it."
             val index = animals.indexOf(selected)
             if (index < 0) return "The selected animal is no longer visible."
             val (from, to) = source.visibleDays() ?: return "No animal snapshot is available."
             val preferNext = to != null && source.playhead - from.world.day >= 1f
             val snapshots = if (preferNext) listOfNotNull(to, from) else listOfNotNull(from, to)
             for (snapshot in snapshots) {
-                val animal = (snapshot.world.sheep + snapshot.world.wolves).firstOrNull { it.id == selected } ?: continue
+                val animal = (snapshot.world.sheep + snapshot.world.wolves)
+                    .firstOrNull { it.id == selected } ?: continue
                 val species = animal.species.name.lowercase().replaceFirstChar(Char::uppercaseChar)
-                return "Animal ${index + 1} of ${animals.size}. $species. Energy ${animal.energy} of ${MeadowRules.MAX_ENERGY} " +
-                    "in the day ${snapshot.world.day} snapshot."
+                return "Animal ${index + 1} of ${animals.size}. $species. " +
+                    "Energy ${animal.energy} of ${MeadowRules.MAX_ENERGY} in the day ${snapshot.world.day} snapshot."
             }
             return "The selected animal is no longer available."
         }

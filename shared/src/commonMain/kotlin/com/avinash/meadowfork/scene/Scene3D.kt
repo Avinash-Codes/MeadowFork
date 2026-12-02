@@ -169,7 +169,10 @@ fun Scene3D(
                 add(CustomAccessibilityAction("Reset view") { camera.reset(); true })
             }
         }
-    Canvas(modifier.clipToBounds().then(gestures).then(accessibleControls).semantics { contentDescription = description }) {
+    Canvas(
+        modifier.clipToBounds().then(gestures).then(accessibleControls)
+            .semantics { contentDescription = description },
+    ) {
         val time = clock
         drawRect(Brush.verticalGradient(listOf(Color(content.skyTop), Color(content.skyHorizon))))
         renderer.begin(

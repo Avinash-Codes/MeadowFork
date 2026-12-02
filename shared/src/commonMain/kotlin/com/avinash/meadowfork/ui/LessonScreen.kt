@@ -57,6 +57,8 @@ fun LessonScreen(onBack: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         val world = lesson.snapshot(lesson.branch).world
+        val description = "${if (lesson.run == null) "Meadow" else lesson.branch.label} on day ${lesson.day}: " +
+            "${world.sheep.size} sheep, ${world.wolves.size} wolves, ${grassText(world.readyGrass)} ready grass"
         if (largeText) {
             Column(
                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()
@@ -68,8 +70,7 @@ fun LessonScreen(onBack: () -> Unit) {
                 MeadowScene(
                     source = lesson,
                     camera = camera,
-                    description = "${if (lesson.run == null) "Meadow" else lesson.branch.label} on day ${lesson.day}: " +
-                        "${world.sheep.size} sheep, ${world.wolves.size} wolves, ${grassText(world.readyGrass)} ready grass",
+                    description = description,
                     modifier = Modifier.fillMaxWidth().height(240.dp),
                     reducedMotion = reducedMotion,
                     allowOneFingerOrbit = false,
@@ -87,8 +88,7 @@ fun LessonScreen(onBack: () -> Unit) {
             MeadowScene(
                 source = lesson,
                 camera = camera,
-                description = "${if (lesson.run == null) "Meadow" else lesson.branch.label} on day ${lesson.day}: " +
-                    "${world.sheep.size} sheep, ${world.wolves.size} wolves, ${grassText(world.readyGrass)} ready grass",
+                description = description,
                 modifier = Modifier.fillMaxSize(),
                 insetTop = headerHeight.toFloat(),
                 insetBottom = panelHeight.toFloat(),

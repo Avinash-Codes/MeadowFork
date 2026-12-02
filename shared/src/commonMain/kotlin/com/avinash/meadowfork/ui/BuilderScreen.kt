@@ -151,7 +151,7 @@ fun BuilderScreen(onBack: () -> Unit, onStart: (WorldConfig) -> Unit) {
                         SectionLabel("Native to the ${environment.name}")
                         for (traits in SpeciesCatalog.all.filter { it.isNativeTo(environment.id) }) {
                             SpeciesRow(traits, native = true, onInfo = { info = traits }) {
-                                Stepper(traits.plural, counts[traits.id] ?: 0, { changed -> counts[traits.id] = changed })
+                                Stepper(traits.plural, counts[traits.id] ?: 0, { counts[traits.id] = it })
                             }
                         }
                         TextButton(onClick = { showVisitors = !showVisitors }) {
@@ -166,7 +166,7 @@ fun BuilderScreen(onBack: () -> Unit, onStart: (WorldConfig) -> Unit) {
                             )
                             for (traits in SpeciesCatalog.all.filter { !it.isNativeTo(environment.id) }) {
                                 SpeciesRow(traits, native = false, onInfo = { info = traits }) {
-                                    Stepper(traits.plural, counts[traits.id] ?: 0, { changed -> counts[traits.id] = changed })
+                                    Stepper(traits.plural, counts[traits.id] ?: 0, { counts[traits.id] = it })
                                 }
                             }
                         }

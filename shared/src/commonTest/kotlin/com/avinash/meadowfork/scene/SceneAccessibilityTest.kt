@@ -46,7 +46,10 @@ class SceneAccessibilityTest {
         assertEquals(null, content.selectedKey)
     }
 
-    private class Source(private val snapshots: Pair<Snapshot, Snapshot?>?, override val playhead: Float) : SceneSource {
+    private class Source(
+        private val snapshots: Pair<Snapshot, Snapshot?>?,
+        override val playhead: Float,
+    ) : SceneSource {
         override var selectedAnimal: AnimalId? = null
         override fun visibleDays() = snapshots
         override fun advance(seconds: Float) = Unit
