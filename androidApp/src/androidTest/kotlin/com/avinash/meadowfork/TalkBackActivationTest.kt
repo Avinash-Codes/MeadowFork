@@ -18,16 +18,21 @@ import org.junit.Test
 class TalkBackActivationTest {
     private val fixture = NativeAccessibilityTest()
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
-    private val automation get() = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+    private val automation
+        get() = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+    private val manager
+        get() = instrumentation.targetContext.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
     private var opened = false
 
     @Before
     fun openAReaderFixture() {
-        val manager = instrumentation.targetContext.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
         val talkBack = manager.getEnabledAccessibilityServiceList(-1).any {
             it.resolveInfo.serviceInfo.packageName == "com.google.android.marvin.talkback"
         }
-        assumeTrue("Enable TalkBack and touch exploration for this reader workflow", talkBack && manager.isTouchExplorationEnabled)
+        assumeTrue(
+            "Enable TalkBack and touch exploration for this reader workflow",
+            talkBack && manager.isTouchExplorationEnabled,
+        )
         fixture.openAnUnsavedFixtureWithoutChangingStoredWorlds()
         opened = true
         fixture.createPausedWorld()
@@ -40,14 +45,17 @@ class TalkBackActivationTest {
 
     @Test
     fun theFocusedSceneSupportsNativeActivationWhileTalkBackIsEnabled() {
-        val manager = instrumentation.targetContext.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
         val scene = awaitNode { node -> node.actionList.any { it.label?.toString() == "Inspect next animal" } }
         scene.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
         val focused = awaitNode {
-            it.isAccessibilityFocused && it.actionList.any { action -> action.label?.toString() == "Inspect next animal" }
+            it.isAccessibilityFocused &&
+                it.actionList.any { action -> action.label?.toString() == "Inspect next animal" }
         }
         assertTrue("Touch exploration stopped during the workflow", manager.isTouchExplorationEnabled)
-        assertTrue("Focused scene rejected its default activation", focused.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        assertTrue(
+            "Focused scene rejected its default activation",
+            focused.performAction(AccessibilityNodeInfo.ACTION_CLICK),
+        )
         awaitNode { it.contentDescription?.toString() == "Stop following" && it.isVisibleToUser }
         val selected = awaitNode {
             val state = it.stateDescription?.toString().orEmpty()
@@ -66,7 +74,9 @@ class TalkBackActivationTest {
             if (root?.packageName?.toString() == instrumentation.targetContext.packageName) {
                 fun find(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
                     if (predicate(node)) return node
-                    for (index in 0 until node.childCount) node.getChild(index)?.let { child -> find(child)?.let { return it } }
+                    for (index in 0 until node.childCount) {
+                        node.getChild(index)?.let { child -> find(child)?.let { return it } }
+                    }
                     return null
                 }
                 find(root)?.let { return it }

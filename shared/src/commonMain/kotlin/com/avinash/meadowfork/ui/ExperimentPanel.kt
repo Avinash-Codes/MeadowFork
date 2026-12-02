@@ -127,7 +127,11 @@ private fun ComparisonControls(lesson: LessonState, run: ForkRun, onForkAgain: (
             Text("▶")
         }
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             "Day ${lesson.day} · week ${(lesson.day - run.forkDay) / 7} of 10",
             style = MaterialTheme.typography.labelLarge,
@@ -139,7 +143,7 @@ private fun ComparisonControls(lesson: LessonState, run: ForkRun, onForkAgain: (
         TextButton(onClick = lesson::startOver) { Text("Restart") }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = lesson::togglePlaying, modifier = if (largeText) Modifier else Modifier.weight(1.2f)) {
+        Button(onClick = lesson::togglePlaying, modifier = if (largeText) Modifier else Modifier.weight(1f)) {
             Text(
                 when {
                     lesson.playing -> "Pause"
@@ -159,7 +163,7 @@ private fun ComparisonControls(lesson: LessonState, run: ForkRun, onForkAgain: (
         ) {
             Text("${lesson.speed.toInt()}×")
         }
-        OutlinedButton(onClick = lesson::skipToResults, modifier = if (largeText) Modifier else Modifier.weight(1f)) {
+        OutlinedButton(onClick = lesson::skipToResults) {
             Text("Results", maxLines = if (largeText) Int.MAX_VALUE else 1)
         }
     }

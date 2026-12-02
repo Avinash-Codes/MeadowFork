@@ -45,7 +45,11 @@ internal fun PredictionRow(title: String, selected: Trend?, label: (Trend) -> St
         Text(
             title,
             style = MaterialTheme.typography.labelLarge,
-            modifier = if (largeText) Modifier.fillMaxWidth() else Modifier.width(84.dp).align(Alignment.CenterVertically),
+            modifier = if (largeText) {
+                Modifier.fillMaxWidth()
+            } else {
+                Modifier.width(84.dp).align(Alignment.CenterVertically)
+            },
         )
         Trend.entries.forEach { trend ->
             FilterChip(

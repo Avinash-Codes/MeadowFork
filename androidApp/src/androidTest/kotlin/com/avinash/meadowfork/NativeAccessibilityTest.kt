@@ -120,8 +120,12 @@ class NativeAccessibilityTest {
             assertTrue("Missing native scene action $label: $labels", label in labels)
         }
         performSceneAction("Inspect next animal")
-        awaitNode("Animal inspector close action") { matches(it, "Stop following") && it.isClickable && it.isVisibleToUser }
-        awaitNode("Animal field-guide action") { it.contentDescription?.startsWith("Field guide:") == true && it.isVisibleToUser }
+        awaitNode("Animal inspector close action") {
+            matches(it, "Stop following") && it.isClickable && it.isVisibleToUser
+        }
+        awaitNode("Animal field-guide action") {
+            it.contentDescription?.startsWith("Field guide:") == true && it.isVisibleToUser
+        }
         val inspected = scene().stateDescription?.toString().orEmpty()
         assertTrue("Selected animal lacks energy metadata: $inspected", inspected.contains("Energy"))
         assertTrue("Selected animal lacks water metadata: $inspected", inspected.contains("Water"))
@@ -218,8 +222,13 @@ class NativeAccessibilityTest {
             nodes().firstOrNull { isRadio(it, name) }?.performAction(
                 AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id,
             )
-            val direction = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-            val container = nodes().firstOrNull { node -> node.isScrollable && node.actionList.any { it.id == direction } }
+            val direction = if (forward) {
+                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            } else {
+                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            }
+            val container = nodes()
+                .firstOrNull { node -> node.isScrollable && node.actionList.any { it.id == direction } }
                 ?: return awaitNode("Radio choice $name") { isRadio(it, name) }
             container.performAction(direction)
             SystemClock.sleep(150)
@@ -235,13 +244,16 @@ class NativeAccessibilityTest {
         node.className?.toString()?.contains("RadioButton") == true ||
             (0 until node.childCount).any { index -> node.getChild(index)?.let(::hasRadioRole) == true }
 
-    private fun isSelected(node: AccessibilityNodeInfo): Boolean = node.isSelected || (node.isCheckable && node.isChecked)
+    private fun isSelected(node: AccessibilityNodeInfo): Boolean =
+        node.isSelected || (node.isCheckable && node.isChecked)
 
-    private fun scene(): AccessibilityNodeInfo = awaitNode("Accessible world scene") { hasAction(it, "Inspect next animal") }
+    private fun scene(): AccessibilityNodeInfo =
+        awaitNode("Accessible world scene") { hasAction(it, "Inspect next animal") }
 
     private fun performSceneAction(label: String) {
         val node = scene()
-        val action = node.actionList.firstOrNull { it.label?.toString() == label && it.id != AccessibilityNodeInfo.ACTION_CLICK }
+        val action = node.actionList
+            .firstOrNull { it.label?.toString() == label && it.id != AccessibilityNodeInfo.ACTION_CLICK }
         assertNotNull("Missing custom native action $label", action)
         assertTrue("Native action $label returned false", node.performAction(action!!.id))
     }
@@ -251,13 +263,19 @@ class NativeAccessibilityTest {
 
     internal fun click(label: String) = clickNode(control(label) { it.isClickable && it.isEnabled }, label)
 
-    internal fun control(label: String, predicate: (AccessibilityNodeInfo) -> Boolean = { true }): AccessibilityNodeInfo {
+    internal fun control(
+        label: String,
+        predicate: (AccessibilityNodeInfo) -> Boolean = { true },
+    ): AccessibilityNodeInfo {
         repeat(10) {
             val visible = nodes().firstOrNull { matches(it, label) && predicate(it) && it.isVisibleToUser }
             if (visible != null) return visible
             val candidate = nodes().firstOrNull { matches(it, label) && predicate(it) }
-            val shown = candidate?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id) == true
-            if (!shown) nodes().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            val show = AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id
+            val shown = candidate?.performAction(show) == true
+            if (!shown) {
+                nodes().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            }
             SystemClock.sleep(150)
         }
         return awaitNode("Visible $label") { matches(it, label) && predicate(it) && it.isVisibleToUser }
@@ -288,7 +306,9 @@ class NativeAccessibilityTest {
             if (nodes().none(predicate)) return
             SystemClock.sleep(100)
         } while (SystemClock.uptimeMillis() < deadline)
-        throw AssertionError("Timed out waiting for absence of $description\n" + nodes().joinToString("\n") { describe(it) })
+        throw AssertionError(
+            "Timed out waiting for absence of $description\n" + nodes().joinToString("\n") { describe(it) },
+        )
     }
 
     private fun nodes(): List<AccessibilityNodeInfo> {
@@ -408,14 +428,17 @@ class NativeAccessibilityTest {
         xml.endTag(null, "hierarchy")
         xml.endDocument()
         File(directory, "$prefix.xml").writeText(writer.toString())
-        instrumentation.sendStatus(0, Bundle().apply { putString("stream", "AX checkpoint ${directory.absolutePath}/$prefix\n") })
+        instrumentation.sendStatus(0, Bundle().apply {
+            putString("stream", "AX checkpoint ${directory.absolutePath}/$prefix\n")
+        })
     }
 
     private fun describe(node: AccessibilityNodeInfo): String {
         val bounds = Rect().also(node::getBoundsInScreen)
         val range = node.rangeInfo?.let { "${it.min}..${it.max},current=${it.current}" }.orEmpty()
         return "class=${node.className} text=${node.text} label=${node.contentDescription} " +
-            "state=${node.stateDescription} checkable=${node.isCheckable} checked=${node.isChecked} selected=${node.isSelected} " +
+            "state=${node.stateDescription} checkable=${node.isCheckable} checked=${node.isChecked} " +
+            "selected=${node.isSelected} " +
             "enabled=${node.isEnabled} visible=${node.isVisibleToUser} bounds=$bounds range=$range " +
             "actions=${node.actionList.map { it.id to it.label }}"
     }
