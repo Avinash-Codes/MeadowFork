@@ -32,6 +32,7 @@ class LessonAccessibilityTest {
         fixture.click("Ready grass: Less")
         fixture.checkpoint("lesson-predictions")
         fixture.click("Remove wolves in a copy")
+        fixture.click("With wolves")
         fixture.click("Wolves removed")
         val slider = fixture.control("Simulation day") { it.rangeInfo != null }
         assertEquals(28f, slider.rangeInfo!!.min, 0.01f)
